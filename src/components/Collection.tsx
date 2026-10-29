@@ -1,0 +1,129 @@
+import { decodeDna } from "@/lib/dna/decode";
+import { TRAIT_PARTS, TRAIT_RARITY_LABEL } from "@/lib/dna/traits";
+import type { OwnedPenguin, Rarity } from "@/lib/gacha/types";
+import { NftCardThumb, TRAIT_RARITY_BG } from "./NftCard";
+import { TraitPreview } from "./PenguinArt";
+
+const SHOW_MAX = 120;
+
+interface Props {
+  collection: OwnedPenguin[];
+  totalPulls: number;
+  /** 공개 후 새로 들어온 펭귄 (NEW 표시) */
+  fresh: Set<number>;
+  /** 튀어나오는 애니메이션을 재생할 펭귄 (카드 연출이 닫힌 뒤에만 전달됨) */
+  pop?: Set<number>;
+  onPopped: (serial: number) => void;
+  onOpen: (o: OwnedPenguin) => void;
+  onReset: () => void;
+}
+
+export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpen, onReset }: Props) {
+  // 부위별로 지금까지 나온 특성 id
+  const found = new Map<string, Set<string>>(TRAIT_PARTS.map((p) => [p.key, new Set<string>()]));
+  for (const o of collection) {
+    const t = decodeDna(o.dna, o.rarity);
+    for (const part of TRAIT_PARTS) found.get(part.key)!.add(t[part.key].id);
+  }
+  const totalVariants = TRAIT_PARTS.reduce((n, p) => n + p.variants.length, 0);
+  const totalFound = [...found.values()].reduce((n, s) => n + s.size, 0);
+  const byRarity = (r: Rarity) => collection.filter((o) => o.rarity === r).length;
+
+  return (
+    <section id="collection" aria-labelledby="col-h" className="text-cream">
+      <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-8 sm:px-8 sm:pb-24 sm:pt-12">
+        <div className="flex flex-wrap items-end justify-between gap-6">
+          <h2 id="col-h" className="font-display text-[clamp(44px,7vw,96px)] leading-[0.95] tracking-[-0.02em] text-marquee">
+            내 펭귄
+          </h2>
+          <p className="text-[18px] leading-relaxed">
+            <strong className="font-display text-[28px] text-marquee">{collection.length}</strong>마리 · 총 {totalPulls}판
+            <br />
+            일반 {byRarity("common")} · 레어 {byRarity("rare")} · 전설 {byRarity("legendary")}
+          </p>
+        </div>
+
+        {collection.length === 0 ? (
+          <p className="mt-8 max-w-[52ch] bg-panel p-6 text-[18px] leading-relaxed">
+            아직 뽑은 펭귄이 없습니다. 위 기계에서 집게를 내려 첫 펭귄을 건져 보세요. 뽑은 펭귄은 이 브라우저에 저장됩니다.
+          </p>
+        ) : (
+          <ul className="mt-10 grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-8">
+            {collection.slice(0, SHOW_MAX).map((o) => (
+              <li key={o.serial} className={pop?.has(o.serial) ? "thumb-pop" : undefined} onAnimationEnd={(e) => e.target === e.currentTarget && onPopped(o.serial)}>
+                <button
+                  type="button"
+                  onClick={() => onOpen(o)}
+                  className="card-thumb relative block w-full"
+                  aria-label={`펭귄 #${o.serial} 상세 카드 보기${fresh.has(o.serial) ? " (새로 획득)" : ""}`}
+                >
+                  <NftCardThumb owned={o} />
+                  {fresh.has(o.serial) && (
+                    <span className="new-badge" aria-hidden>
+                      NEW
+                    </span>
+                  )}
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+        {collection.length > SHOW_MAX && <p className="mt-3 text-[15px]">최근 {SHOW_MAX}마리만 보여줍니다.</p>}
+
+        {/* 특성 도감: 미발견은 검은 실루엣, 발견하면 조명이 켜진 칸에 실제 파츠 */}
+        <div className="mt-24">
+          <div className="flex flex-wrap items-baseline justify-between gap-4">
+            <h3 className="font-display text-[clamp(32px,4vw,48px)] leading-none text-marquee">특성 도감</h3>
+            <p className="text-[18px] font-bold tabular-nums">
+              {totalFound} / {totalVariants} 발견
+            </p>
+          </div>
+          <div className="mt-8 grid gap-x-10 gap-y-12 lg:grid-cols-2">
+            {TRAIT_PARTS.map((part) => {
+              const got = found.get(part.key)!;
+              return (
+                <div key={part.key} className="bg-panel p-4 sm:p-5">
+                  <h4 className="flex items-baseline justify-between text-[20px] font-extrabold">
+                    {part.label}
+                    <span className="text-[15px] tabular-nums text-cream/80">
+                      {got.size}/{part.variants.length}
+                    </span>
+                  </h4>
+                  <ul className="mt-4 grid grid-cols-4 gap-2 sm:grid-cols-5">
+                    {part.variants.map((v) => {
+                      const has = got.has(v.id);
+                      return (
+                        <li key={v.id} className="flex flex-col" aria-label={has ? `${v.name}, ${TRAIT_RARITY_LABEL[v.rarity]}` : `미발견, ${TRAIT_RARITY_LABEL[v.rarity]}`}>
+                          <div className={`dex-tile flex aspect-square items-center justify-center overflow-hidden p-1.5 ${has ? "bg-[#F3E6C8]" : "bg-[#2E2A35]"}`}>
+                            <TraitPreview part={part.key} variantId={v.id} found={has} className="h-full w-full" />
+                          </div>
+                          <div className="flex min-h-[40px] flex-col gap-1 pt-1.5">
+                            <span className={`truncate text-[13px] font-bold leading-tight ${has ? "" : "text-cream/50"}`}>{has ? v.name : "미발견"}</span>
+                            <span className={`self-start px-1.5 text-[12px] font-bold leading-[17px] text-ink-dark ${TRAIT_RARITY_BG[v.rarity]}`}>
+                              {TRAIT_RARITY_LABEL[v.rarity]}
+                            </span>
+                          </div>
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        <div className="mt-24 flex flex-wrap items-end justify-between gap-6">
+          <p className="font-display text-[clamp(56px,12vw,180px)] leading-[0.85] tracking-[-0.03em] text-cabinet">NFT 인형뽑기</p>
+          <button
+            type="button"
+            onClick={() => confirm("모든 펭귄과 천장 기록을 지울까요?") && onReset()}
+            className="-mx-2 min-h-11 px-2 text-[15px] font-bold underline underline-offset-4 hover:text-marquee"
+          >
+            기록 초기화
+          </button>
+        </div>
+      </div>
+    </section>
+  );
+}
