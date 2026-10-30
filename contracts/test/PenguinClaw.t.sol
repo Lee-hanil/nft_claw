@@ -1,0 +1,290 @@
+// SPDX-License-Identifier: MIT
+pragma solidity 0.8.30;
+
+import {IERC721Errors} from "@openzeppelin/contracts/interfaces/draft-IERC6093.sol";
+import {Base64} from "@openzeppelin/contracts/utils/Base64.sol";
+import {PenguinClaw} from "../src/PenguinClaw.sol";
+import {PenguinTraits} from "../src/generated/PenguinTraits.sol";
+import {BaseTest} from "./Base.t.sol";
+
+contract PenguinClawTest is BaseTest {
+    // ── 플레이 · 판정 ─────────────────────────────────────────
+
+    function test_play_requestsAndMarksInFlight() public {
+        vm.expectEmit(true, false, false, false, address(claw));
+        emit PlayRequested(alice, 0);
+        uint256 id = _play(alice);
+        assertEq(claw.inFlightRequest(alice), id);
+        (address player, uint64 at) = claw.requests(id);
+        assertEq(player, alice);
+        assertEq(at, block.timestamp);
+        // play 트랜잭션 안에서는 아무것도 정해지지 않는다
+        assertEq(claw.balanceOf(alice), 0);
+        (, uint32 plays, uint16 today,,) = claw.playerInfo(alice);
+        assertEq(plays, 0);
+        assertEq(today, 1);
+    }
+
+    function test_play_revertsWhileInFlight() public {
+        uint256 id = _play(alice);
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(PenguinClaw.PlayInFlight.selector, id));
+        claw.play();
+        // 다른 주소는 상관없다
+        _play(bob);
+    }
+
+    function test_win_mintsLockedTokenWithDna() public {
+        uint256 id = _play(alice);
+        uint256 w2 = 123 * 1e16 + 4_512_345_678_901_234; // % 10^16 → 4512345678901234
+        vm.expectEmit(address(claw));
+        emit Locked(1);
+        vm.expectEmit(address(claw));
+        emit PlayResolved(alice, id, true, 1, 4_512_345_678_901_234, 1, false);
+        assertTrue(_fulfill(id, CATCH, RARE, w2));
+
+        assertEq(claw.ownerOf(1), alice);
+        assertEq(claw.totalMinted(), 1);
+        assertEq(claw.dnaOf(1), 4_512_345_678_901_234);
+        assertEq(claw.gradeOf(1), 1);
+        assertTrue(claw.locked(1));
+        assertEq(claw.inFlightRequest(alice), 0);
+        (uint16 pity, uint32 plays,,,) = claw.playerInfo(alice);
+        assertEq(pity, 0, unicode"레어면 천장 초기화");
+        assertEq(plays, 1);
+    }
+
+    function test_miss_noMint_pityUp() public {
+        uint256 id = _play(alice);
+        vm.expectEmit(address(claw));
+        emit PlayResolved(alice, id, false, 0, 0, 0, false);
+        assertTrue(_fulfill(id, MISS, LEGEND, 42));
+        assertEq(claw.balanceOf(alice), 0);
+        (uint16 pity, uint32 plays,,,) = claw.playerInfo(alice);
+        assertEq(pity, 1);
+        assertEq(plays, 1);
+    }
+
+    function test_commonWin_stillCountsTowardPity() public {
+        _playAndFulfill(alice, CATCH, COMMON, 7);
+        assertEq(claw.balanceOf(alice), 1);
+        (uint16 pity,,,,) = claw.playerInfo(alice);
+        assertEq(pity, 1);
+    }
+
+    function test_pity_200thPlayIsForcedRarePlus() public {
+        vm.prank(claw.owner());
+        claw.setDailyLimit(500);
+        for (uint256 i; i < 199; ++i) {
+            _playAndFulfill(alice, MISS, 0, 0);
+        }
+        (uint16 pity,,,,) = claw.playerInfo(alice);
+        assertEq(pity, 199);
+
+        uint256 id = _play(alice);
+        vm.expectEmit(address(claw));
+        emit PlayResolved(alice, id, true, 2, 5, 1, true);
+        // 집게 난수가 실패 쪽이어도 성공, 등급 난수는 천장 구간으로 해석
+        assertTrue(_fulfill(id, MISS, PITY_LEGEND, 5));
+        (pity,,,,) = claw.playerInfo(alice);
+        assertEq(pity, 0);
+    }
+
+    /// 콜백 결과가 previewJudge(누구나 부를 수 있는 순수 함수)와 같다 → 난수만 있으면 결과를 검증할 수 있다
+    function testFuzz_resolvedResult_matchesPreview(uint256 w0, uint256 w1, uint256 w2) public {
+        (bool win, uint8 grade, uint64 dna, bool pity) = claw.previewJudge(0, [w0, w1, w2]);
+        uint256 id = _play(alice);
+        vm.expectEmit(address(claw));
+        emit PlayResolved(alice, id, win, grade, dna, win ? 1 : 0, pity);
+        assertTrue(_fulfill(id, w0, w1, w2));
+        if (win) assertEq(claw.dnaOf(1), dna);
+    }
+
+    function test_unknownRequest_isIgnoredWithoutRevert() public {
+        uint256 id = _play(alice);
+        uint256[] memory words = new uint256[](3);
+        vm.prank(address(vrf));
+        claw.rawFulfillRandomWords(id + 1000, words);
+        assertEq(claw.inFlightRequest(alice), id);
+    }
+
+    // ── 하루 한도 ─────────────────────────────────────────────
+
+    function test_dailyLimit_50PerDay_thenResetsNextUtcDay() public {
+        for (uint256 i; i < DAILY; ++i) {
+            _playAndFulfill(alice, MISS, 0, 0);
+        }
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(PenguinClaw.DailyLimitReached.selector, DAILY));
+        claw.play();
+
+        (,, uint16 today, uint16 limit,) = claw.playerInfo(alice);
+        assertEq(today, DAILY);
+        assertEq(limit, DAILY);
+
+        vm.warp((block.timestamp / 1 days + 1) * 1 days); // 다음날 00:00 UTC
+        (,, today,,) = claw.playerInfo(alice);
+        assertEq(today, 0);
+        _play(alice);
+    }
+
+    function test_dailyLimit_ownerCanChange_zeroBlocksNewPlays() public {
+        uint256 id = _play(alice);
+        vm.prank(claw.owner());
+        claw.setDailyLimit(0);
+        // 진행 중인 판은 그대로 판정된다
+        assertTrue(_fulfill(id, CATCH, COMMON, 1));
+        assertEq(claw.balanceOf(alice), 1);
+        vm.prank(bob);
+        vm.expectRevert(abi.encodeWithSelector(PenguinClaw.DailyLimitReached.selector, 0));
+        claw.play();
+    }
+
+    function test_ownerOnly_settings() public {
+        vm.startPrank(alice);
+        vm.expectRevert("Only callable by owner");
+        claw.setDailyLimit(1);
+        vm.expectRevert("Only callable by owner");
+        claw.setSubscriptionId(1);
+        vm.expectRevert("Only callable by owner");
+        claw.setCallbackGasLimit(500_000);
+        vm.expectRevert("Only callable by owner");
+        claw.setImageBaseURI("x");
+        vm.expectRevert("Only callable by owner");
+        claw.clearStuckPlay(bob);
+        vm.stopPrank();
+    }
+
+    function test_callbackGasLimit_hasFloor() public {
+        vm.prank(claw.owner());
+        vm.expectRevert(abi.encodeWithSelector(PenguinClaw.CallbackGasTooLow.selector, 200_000));
+        claw.setCallbackGasLimit(199_999);
+        vm.expectRevert(abi.encodeWithSelector(PenguinClaw.CallbackGasTooLow.selector, 200_000));
+        new PenguinClaw(address(vrf), KEY_HASH, subId, CONFIRMATIONS, 100_000, false, DAILY);
+    }
+
+    // ── 콜백 가스 ─────────────────────────────────────────────
+
+    /// 가장 비싼 경우(새 플레이어의 첫 당첨 = 저장 슬롯을 처음 쓰는 경우)도 MIN_CALLBACK_GAS 안에 여유 있게 들어간다
+    function test_callbackGas_worstCase() public {
+        uint256 id = _play(alice);
+        uint256[] memory words = new uint256[](3);
+        (words[0], words[1], words[2]) = (CATCH, LEGEND, 9_999_999_999_999_999);
+        vm.prank(address(vrf));
+        uint256 before = gasleft();
+        claw.rawFulfillRandomWords(id, words);
+        uint256 used = before - gasleft();
+        emit log_named_uint("callback gas (worst case)", used);
+        assertLt(used, (uint256(claw.MIN_CALLBACK_GAS()) * 3) / 4, unicode"하한의 75% 미만");
+    }
+
+    // ── 소울바운드 (ERC-5192) ─────────────────────────────────
+
+    function test_soulbound_transfersAndApprovalsRevert() public {
+        _playAndFulfill(alice, CATCH, COMMON, 1);
+        vm.startPrank(alice);
+        vm.expectRevert(PenguinClaw.Soulbound.selector);
+        claw.transferFrom(alice, bob, 1);
+        vm.expectRevert(PenguinClaw.Soulbound.selector);
+        claw.safeTransferFrom(alice, bob, 1);
+        vm.expectRevert(PenguinClaw.Soulbound.selector);
+        claw.safeTransferFrom(alice, bob, 1, "");
+        vm.expectRevert(PenguinClaw.Soulbound.selector);
+        claw.approve(bob, 1);
+        vm.expectRevert(PenguinClaw.Soulbound.selector);
+        claw.setApprovalForAll(bob, true);
+        vm.stopPrank();
+        assertEq(claw.ownerOf(1), alice);
+    }
+
+    function test_burn_ownerOnly_clearsToken() public {
+        _playAndFulfill(alice, CATCH, RARE, 77);
+        vm.prank(bob);
+        vm.expectRevert(abi.encodeWithSelector(IERC721Errors.ERC721InsufficientApproval.selector, bob, 1));
+        claw.burn(1);
+
+        vm.prank(alice);
+        claw.burn(1);
+        assertEq(claw.balanceOf(alice), 0);
+        vm.expectRevert(abi.encodeWithSelector(IERC721Errors.ERC721NonexistentToken.selector, 1));
+        claw.ownerOf(1);
+        vm.expectRevert(abi.encodeWithSelector(IERC721Errors.ERC721NonexistentToken.selector, 1));
+        claw.dnaOf(1);
+        vm.expectRevert(abi.encodeWithSelector(IERC721Errors.ERC721NonexistentToken.selector, 1));
+        claw.tokenURI(1);
+        // 번호는 다시 쓰지 않는다
+        _playAndFulfill(alice, CATCH, COMMON, 1);
+        assertEq(claw.ownerOf(2), alice);
+    }
+
+    function test_locked_revertsForMissingToken() public {
+        vm.expectRevert(abi.encodeWithSelector(IERC721Errors.ERC721NonexistentToken.selector, 1));
+        claw.locked(1);
+    }
+
+    function test_supportsInterface() public view {
+        assertTrue(claw.supportsInterface(0xb45a3c0e), "ERC-5192");
+        assertTrue(claw.supportsInterface(0x80ac58cd), "ERC-721");
+        assertTrue(claw.supportsInterface(0x5b5e139f), "ERC-721 Metadata");
+        assertTrue(claw.supportsInterface(0x01ffc9a7), "ERC-165");
+        assertFalse(claw.supportsInterface(0xffffffff));
+    }
+
+    // ── 메타데이터 ────────────────────────────────────────────
+
+    function test_tokenURI_onchainJsonWithTraits() public {
+        // DNA 전부 0, 일반 → 부위마다 일반 풀 첫 특성
+        _playAndFulfill(alice, CATCH, COMMON, 0);
+        string memory attrs =
+            unicode'{"trait_type":"등급","value":"일반"},{"trait_type":"DNA","value":"0000000000000000"}';
+        for (uint256 part; part < 8; ++part) {
+            attrs = string.concat(
+                attrs,
+                ',{"trait_type":"',
+                PenguinTraits.partLabel(part),
+                '","value":"',
+                PenguinTraits.variantName(part, claw.traitsOf(1)[part]),
+                '"}'
+            );
+        }
+        string memory json = string.concat(unicode'{"name":"펭귄 #1","attributes":[', attrs, "]}");
+        assertEq(claw.tokenURI(1), string.concat("data:application/json;base64,", Base64.encode(bytes(json))));
+
+        vm.prank(claw.owner());
+        claw.setImageBaseURI("https://example.test/penguin/");
+        json = string.concat(
+            unicode'{"name":"펭귄 #1","image":"https://example.test/penguin/1","attributes":[', attrs, "]}"
+        );
+        assertEq(claw.tokenURI(1), string.concat("data:application/json;base64,", Base64.encode(bytes(json))));
+    }
+
+    // ── 멈춘 판 정리 ──────────────────────────────────────────
+
+    function test_clearStuckPlay_onlyAfterWait_andLateCallbackIgnored() public {
+        uint256 id = _play(alice);
+        address owner = claw.owner();
+
+        vm.prank(owner);
+        vm.expectRevert(abi.encodeWithSelector(PenguinClaw.NotStuckYet.selector, uint64(block.timestamp)));
+        claw.clearStuckPlay(alice);
+
+        vm.warp(block.timestamp + 1 hours);
+        vm.expectEmit(address(claw));
+        emit PlayCleared(alice, id);
+        vm.prank(owner);
+        claw.clearStuckPlay(alice);
+        assertEq(claw.inFlightRequest(alice), 0);
+
+        // 늦게 온 콜백: revert 없이 무시, 판정·민팅·천장 변화 없음
+        assertTrue(_fulfill(id, CATCH, LEGEND, 1));
+        assertEq(claw.balanceOf(alice), 0);
+        (uint16 pity, uint32 plays,,,) = claw.playerInfo(alice);
+        assertEq(pity, 0);
+        assertEq(plays, 0);
+
+        vm.prank(owner);
+        vm.expectRevert(PenguinClaw.NoPlayInFlight.selector);
+        claw.clearStuckPlay(alice);
+        _play(alice);
+    }
+}

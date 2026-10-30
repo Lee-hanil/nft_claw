@@ -13,7 +13,9 @@ npm run dev          # http://localhost:3000
 
 - 개발자 모드: http://localhost:3000/?debug=1
 - 프로덕션 빌드: `npm run build && npm start`
-- 테스트: `npm test` (특성 표 규칙, 유전자 전수 검사, 확률·천장·DNA 몬테카를로, 저장·서비스)
+- 테스트: `npm test` (특성 표 규칙, 유전자 전수 검사, 확률·천장·DNA 몬테카를로, 저장·서비스, 생성 파일 최신 여부)
+- 컨트랙트 테스트: `npm run test:contracts` ([Foundry](https://getfoundry.sh) 필요, `git submodule update --init --recursive` 먼저)
+- 특성 표(`traits.ts`)를 고치면: `npm run gen:contracts` → Solidity 상수 라이브러리와 테스트 벡터를 다시 만듭니다
 
 ## 조작
 
@@ -87,7 +89,19 @@ src/components/
 
 ## 온체인 구조 (Sepolia + Chainlink VRF v2.5)
 
-> 아직 컨트랙트 코드는 없습니다. 이 절은 구조를 정해 두는 문서이고, 코드는 이 구조를 확인한 뒤에 씁니다.
+> 컨트랙트: `contracts/` (Foundry). 아직 배포 전입니다.
+
+### 결정 사항
+
+| 항목 | 결정 |
+| --- | --- |
+| 네트워크·비용 | Sepolia, 무료 뽑기. VRF 비용은 운영자 구독(LINK) |
+| 난수 | Chainlink VRF v2.5, 난수 3개 |
+| 확인 블록 | 코디네이터가 허용하는 최솟값. Sepolia에서 `s_config()`로 읽은 값 **3** (배포 스크립트가 읽어서 넣음) |
+| 토큰 | **소울바운드 (ERC-5192).** 전송·승인 불가, `locked()`는 항상 true, 민팅 때 `Locked` 이벤트. 주인은 소각 가능 |
+| 하루 한도 | 주소당 하루(UTC) **50판**, 쿨다운 없음. 운영자가 `setDailyLimit`으로 변경, 0이면 새 플레이 중지 |
+| 콜백 가스 | 측정한 최악의 경우 약 139k → 기본 300k, 하한 200k |
+| 메타데이터 | `tokenURI`가 체인에서 JSON을 바로 만든다 (등급, DNA, 부위별 특성 이름). 이미지는 `imageBaseURI`를 정하면 붙음 |
 
 ### 원칙
 
@@ -128,29 +142,31 @@ src/components/
 
 확률·천장은 `constant`라서 요청과 콜백 사이에 바뀔 수 없습니다.
 
-### 컨트랙트 인터페이스 (초안)
+### 컨트랙트 구성
 
-```solidity
-contract PenguinClaw is ERC721, VRFConsumerBaseV2Plus {
-    event PlayRequested(address indexed player, uint256 indexed requestId);
-    event PlayResolved(
-        address indexed player, uint256 indexed requestId,
-        bool win, uint8 grade, uint64 dna, uint256 tokenId, bool pity
-    );
-
-    mapping(address => uint256) public inFlightRequest; // 0이면 없음
-    mapping(address => uint16)  public pityOf;
-    mapping(address => uint32)  public playsOf;
-    mapping(uint256 => uint64)  public dnaOf;           // tokenId → DNA
-    mapping(uint256 => uint8)   public gradeOf;         // tokenId → 0 일반 / 1 레어 / 2 전설
-
-    function play() external returns (uint256 requestId);
-    function fulfillRandomWords(uint256 requestId, uint256[] calldata randomWords) internal override;
-    function traitsOf(uint256 tokenId) external view returns (uint8[8] memory); // decodeDnaIndexes와 같은 결과
-}
+```
+contracts/
+  src/PenguinClaw.sol               ERC-721 + ERC-5192 + VRFConsumerBaseV2Plus. play / 콜백 / 조회 / 운영자
+  src/ClawRules.sol                 판정 규칙 (순수 함수, engine.ts와 같은 규칙)
+  src/PenguinDna.sol                DNA → 특성 인덱스 (decode.ts와 같은 결과)
+  src/generated/PenguinTraits.sol   특성 가중치·이름 (traits.ts에서 생성, 직접 고치지 않음)
+  src/interfaces/IERC5192.sol
+  test/                             퍼즈·통계·통합·공격 재현 테스트, JS와 해석 일치 테스트
+  script/Deploy.s.sol               Sepolia 배포 (확인 블록 수를 코디네이터에서 읽음, 구독 주인이면 컨슈머 등록)
 ```
 
-`play()`는 돈을 받지 않습니다 (무료). VRF 비용은 운영자의 구독(테스트 LINK)이 냅니다.
+| 함수 | 누가 | 하는 일 |
+| --- | --- | --- |
+| `play()` | 누구나 | 하루 한도 확인 → VRF 요청 → `PlayRequested`. 기다리는 판이 있으면 `PlayInFlight` |
+| `fulfillRandomWords` | 코디네이터 | 판정 → 천장·판 수 갱신 → 성공이면 `_mint` + `Locked` → `PlayResolved`. 절대 revert하지 않음 |
+| `playerInfo(addr)` | 조회 | 천장, 총 판 수, 오늘 판 수, 하루 한도, 기다리는 요청 |
+| `previewJudge(pity, words)` | 조회 | 난수 3개로 결과 다시 계산 (결과 검증용) |
+| `dnaOf` / `gradeOf` / `traitsOf` / `tokenURI` / `locked` | 조회 | 토큰 정보 |
+| `burn(tokenId)` | 토큰 주인 | 소각 |
+| `setDailyLimit` / `setSubscriptionId` / `setCallbackGasLimit` / `setImageBaseURI` | 운영자 | 설정 (판정 규칙은 못 바꿈) |
+| `clearStuckPlay(player)` | 운영자 | 1시간 넘게 콜백이 안 온 판을 무효 처리 |
+
+운영자 권한은 Chainlink `ConfirmedOwner`(2단계 소유권 이전)를 씁니다.
 
 ### "결과를 보고 되돌리는" 공격이 안 통하는 이유
 
@@ -162,16 +178,19 @@ contract PenguinClaw is ERC721, VRFConsumerBaseV2Plus {
 | **콜백 트랜잭션을 멤풀에서 보고 끼어들기.** 난수가 담긴 콜백 트랜잭션은 블록에 들어가기 전에 보입니다 | 요청 뒤에는 결과를 바꿀 행동이 없습니다. 취소·환불 함수가 없고, 판이 진행 중이면 `play()`도 revert합니다 (주소당 요청 하나) | 요청 후 입력 받지 않기 |
 | **좋은 결과만 골라 가져가기** (2단계 claim 방식의 약점) | 콜백이 천장·판 수 갱신과 민팅을 한 번에 합니다. 가져가지 않을 선택지가 없습니다 | 콜백에서 상태 전부 반영 |
 | **운영자가 중간에 확률 변경** | 확률·천장이 `constant` | 상수 |
-| **체인 재편성(reorg)으로 요청을 다시 쓰기** | `requestConfirmations` 블록이 지난 뒤에 응답합니다 | 네트워크 최소값 이상으로 설정 |
+| **체인 재편성(reorg)으로 요청을 다시 쓰기** | `requestConfirmations` 블록이 지난 뒤에 응답합니다 | 네트워크 최솟값(Sepolia 3) |
+| **운영자가 멤풀의 콜백을 보고 판을 무효 처리** | `clearStuckPlay`는 요청 후 1시간이 지나야 쓸 수 있습니다. 정상 콜백은 몇 분 안에 옵니다 | 대기 시간 |
+
+각 공격은 `contracts/test/Attacks.t.sol`에서 재현해 막히는 것을 확인합니다 (같은 트랜잭션에서 엿보기, 받기 거부로 콜백 실패시키기, 코디네이터 사칭, 기다리는 중 다시 요청).
 
 `prevrandao`를 쓰지 않는 이유는 `src/lib/dna/generate.ts` 주석에도 남겨 두었습니다.
 
 ### VRF로 해결되지 않는 것 (남은 위험)
 
-- **여러 지갑으로 무료 뽑기 반복(시빌).** 공정성 문제는 아니지만, VRF 요청마다 운영자 구독의 LINK가 듭니다. 주소별 쿨다운과 하루 한도, 구독 잔액 알림, `pause()`가 필요합니다.
-- **콜백이 가스 부족으로 실패하면 그 주소의 판이 멈춥니다** (`inFlightRequest`가 안 풀림). 콜백 가스를 측정해 여유 있게 `callbackGasLimit`을 잡습니다. 그래도 멈추면 운영자만 쓸 수 있는 해제 함수로 그 판을 "실패"로 정리합니다. 다시 요청하는 방식은 결과를 고르게 되므로 쓰지 않습니다.
+- **여러 지갑으로 무료 뽑기 반복(시빌).** 공정성 문제는 아니지만, VRF 요청마다 운영자 구독의 LINK가 듭니다. 주소당 하루 50판으로 한 지갑의 양은 묶었지만 지갑 수는 막지 못합니다. 구독 잔액을 지켜보고, 필요하면 `setDailyLimit(0)`으로 멈춥니다.
+- **콜백이 실패하면 그 주소의 판이 멈춥니다** (`inFlightRequest`가 안 풀림). 콜백 가스를 측정해 여유 있게 잡았습니다 (최악 약 139k, 기본 300k). 그래도 멈추면 운영자가 1시간 뒤 `clearStuckPlay`로 그 판을 **무효** 처리합니다. 천장·판 수는 그대로이고, 오늘 한도에서 쓴 1판은 돌려주지 않습니다. 늦게 온 콜백은 무시됩니다. 다시 요청하는 방식은 결과를 고르게 되므로 쓰지 않습니다.
 - **기다림.** Sepolia 블록은 약 12초이고, 확인 블록 수만큼 기다린 뒤 응답이 옵니다. 그래서 30초~1분 정도는 집게가 흔들리며 기다리고, 그보다 늦으면 timeout → [결과 확인]으로 넘어갑니다 (이미 구현됨).
-- **거래 기능 없음.** 앱에 마켓 연결을 만들지 않는 것과 별개로, 토큰 전송 자체를 막을지(소울바운드)는 컨트랙트에서 정해야 합니다.
+- **운영자 신뢰.** 운영자는 판정 규칙을 바꿀 수 없지만, 하루 한도를 0으로 하거나 구독을 바꿔 서비스를 멈출 수는 있습니다.
 
 ### 프론트 연결
 
@@ -188,3 +207,18 @@ contract PenguinClaw is ERC721, VRFConsumerBaseV2Plus {
 
 - 메타데이터 `attributes`는 `decodeDna(dna, grade)` 결과(부위 이름, 특성 이름, 희귀도)를 그대로 씁니다.
 - DNA → 특성의 Solidity 예시(`geneAt`, `pick`)는 `decode.ts` 상단 주석에 있습니다. `traits.ts` 가중치 표를 상수 배열로 옮기면 `decodeDnaIndexes`와 같은 결과가 나옵니다.
+
+### 테스트와 배포
+
+```bash
+npm run test:contracts                 # forge test (퍼즈 1000회, 분포 20만 회 포함)
+
+cd contracts && cp .env.example .env    # VRF_SUBSCRIPTION_ID 채우기
+source .env
+forge script script/Deploy.s.sol --rpc-url $SEPOLIA_RPC_URL                     # 시뮬레이션
+forge script script/Deploy.s.sol --rpc-url $SEPOLIA_RPC_URL --broadcast \
+  --account <cast wallet 이름> --verify                                           # 실제 배포
+```
+
+배포 전 준비: [vrf.chain.link](https://vrf.chain.link)에서 Sepolia 구독을 만들고 테스트 LINK를 넣습니다.
+배포자가 구독 주인이면 스크립트가 컨슈머 등록까지 합니다.

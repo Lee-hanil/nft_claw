@@ -12,6 +12,8 @@ const eslintConfig = defineConfig([
     "out/**",
     "build/**",
     "next-env.d.ts",
+    // Foundry 프로젝트 (의존성 서브모듈·빌드 결과)
+    "contracts/**",
   ]),
 ]);
 
