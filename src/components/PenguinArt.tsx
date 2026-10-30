@@ -1,6 +1,6 @@
-"use client";
-
-import { useId, useMemo } from "react";
+// 클라이언트·서버 공용. 그림 자체(PenguinSvg)는 훅을 쓰지 않아서
+// 라우트 핸들러(/api/penguin/[tokenId])에서도 renderToStaticMarkup으로 SVG 파일을 만들 수 있다
+import { useId } from "react";
 import { decodeDna } from "@/lib/dna/decode";
 import { TRAIT_KEYS, type TraitKey } from "@/lib/dna/traits";
 import type { Rarity } from "@/lib/gacha/types";
@@ -558,8 +558,7 @@ const BASE_IDS: Ids = { body: "navy", belly: "plain", eyes: "dot", beak: "orange
  * 펭귄 레이어를 그린다.
  * only: 그 부위만 그린다 (도감 실루엣용)
  */
-function Figure({ ids, showBg, only }: { ids: Ids; showBg: boolean; only?: TraitKey }) {
-  const uid = useId().replace(/[^a-zA-Z0-9]/g, "");
+function Figure({ ids, showBg, only, uid }: { ids: Ids; showBg: boolean; only?: TraitKey; uid: string }) {
   const body = BODY[ids.body] ?? BODY.navy;
   const line = body.line;
   const feet = ids.body === "gold" || ids.beak === "golden" ? "#FFB000" : "#F39A2B";
@@ -641,18 +640,35 @@ interface Props {
   showBg?: boolean;
   className?: string;
   title?: string;
+  /** 단독 SVG 파일로 쓸 때 픽셀 크기 */
+  size?: number;
 }
 
-export function PenguinArt({ dna, grade, showBg = false, className, title }: Props) {
-  const ids = useMemo(() => {
-    const t = decodeDna(dna, grade);
-    return Object.fromEntries(TRAIT_KEYS.map((k) => [k, t[k].id])) as Ids;
-  }, [dna, grade]);
+/** 같은 문서에 펭귄이 여러 마리 있어도 clipPath id가 겹치지 않게 */
+const cleanId = (id: string) => id.replace(/[^a-zA-Z0-9]/g, "");
+
+/** 펭귄 그림 (훅 없음). uid는 문서 안에서 겹치지 않는 문자열 */
+export function PenguinSvg({ dna, grade, showBg = false, className, title, size, uid }: Props & { uid: string }) {
+  const t = decodeDna(dna, grade);
+  const ids = Object.fromEntries(TRAIT_KEYS.map((k) => [k, t[k].id])) as Ids;
   return (
-    <svg viewBox="0 0 120 120" className={className} role={title ? "img" : undefined} aria-label={title} aria-hidden={title ? undefined : true}>
-      <Figure ids={ids} showBg={showBg} />
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 120 120"
+      width={size}
+      height={size}
+      className={className}
+      role={title ? "img" : undefined}
+      aria-label={title}
+      aria-hidden={title ? undefined : true}
+    >
+      <Figure ids={ids} showBg={showBg} uid={cleanId(uid)} />
     </svg>
   );
+}
+
+export function PenguinArt(props: Props) {
+  return <PenguinSvg {...props} uid={useId()} />;
 }
 
 /** 도감 타일에서 부위별로 잘라 보여줄 영역 */
@@ -673,6 +689,7 @@ const CROP: Record<TraitKey, string> = {
  * 미발견: 그 부위의 모양만 검은 실루엣으로 ("없음"은 기본 펭귄 전체 실루엣).
  */
 export function TraitPreview({ part, variantId, found, className }: { part: TraitKey; variantId: string; found: boolean; className?: string }) {
+  const uid = cleanId(useId());
   const ids = { ...BASE_IDS, [part]: variantId };
   const none = variantId === "none";
   const only: TraitKey = none ? "body" : part;
@@ -680,7 +697,7 @@ export function TraitPreview({ part, variantId, found, className }: { part: Trai
   const hidden = part === "background" ? "silhouette-bg" : "silhouette";
   return (
     <svg viewBox={none ? CROP.body : CROP[part]} className={`${className ?? ""} ${found ? "" : hidden}`} aria-hidden>
-      {found ? <Figure ids={ids} showBg={part === "background"} /> : <Figure ids={ids} showBg={part === "background"} only={only} />}
+      {found ? <Figure ids={ids} showBg={part === "background"} uid={uid} /> : <Figure ids={ids} showBg={part === "background"} only={only} uid={uid} />}
     </svg>
   );
 }

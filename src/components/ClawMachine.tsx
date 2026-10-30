@@ -41,8 +41,6 @@ interface Plush {
 
 interface Game {
   clawX: number;
-  /** 결과를 기다리는 동안 집게가 흔들리는 폭 (clawX에 더해서 그린다) */
-  wobble: number;
   clawTop: number;
   open: number; // 0 닫힘 ~ 1 열림
   carry: number | null; // plush key
@@ -63,7 +61,6 @@ const makePlush = (home: number): Plush => ({
 
 const createGame = (): Game => ({
   clawX: 58,
-  wobble: 0,
   clawTop: CLAW_REST,
   open: 1,
   carry: null,
@@ -75,7 +72,6 @@ const snapshot = (s: Game): Game => ({ ...s, plushes: s.plushes.map((p) => ({ ..
 
 const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 const fall = (t: number) => t * t;
-const linear = (t: number) => t;
 
 function tween(ms: number, fn: (t: number) => void, curve = ease) {
   return new Promise<void>((resolve) => {
@@ -108,11 +104,15 @@ interface Props {
   onGrab: () => Promise<PullOutcome>;
   /** 당첨 인형이 출구로 떨어진 뒤 호출 */
   onDelivered: () => void;
+  /** 한 판의 연출이 끝났을 때 (요청 실패면 outcome 없음) */
+  onFinish?: (outcome?: PullOutcome) => void;
   /** 유리창 위에 겹쳐 띄울 내용 (소유권 확정 상태 등) */
   overlay?: ReactNode;
+  /** 조작판 가운데(넓은 화면)에 조작 안내 대신 보여줄 내용 (진행 단계) */
+  status?: ReactNode;
 }
 
-export function ClawMachine({ locked, pityNext, onGrab, onDelivered, overlay }: Props) {
+export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, overlay, status }: Props) {
   // 게임 루프는 가변 객체(g)를 직접 움직이고, 화면은 매 프레임 찍은 스냅샷(view)으로 그린다
   const [initial] = useState(createGame);
   const g = useRef<Game>(initial);
@@ -145,28 +145,6 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, overlay }: 
     raf = requestAnimationFrame(loop);
     return () => cancelAnimationFrame(raf);
   }, [render]);
-
-  /** 응답이 바로 오면 그대로, 늦으면 집게를 흔들며 기다린다 */
-  const waitFor = useCallback(
-    async (settled: Promise<Settled>): Promise<Settled> => {
-      const quick = await Promise.race([settled, wait(60).then(() => null)]);
-      if (quick) return quick;
-      const box: { res: Settled | null } = { res: null };
-      settled.then((r) => (box.res = r));
-      say("결과 확인 중…");
-      const s = g.current;
-      while (!box.res) {
-        await tween(420, (t) => {
-          s.wobble = Math.sin(t * Math.PI * 2) * 0.9;
-          render();
-        }, linear);
-      }
-      s.wobble = 0;
-      setMsg(null);
-      return box.res;
-    },
-    [render, say],
-  );
 
   const carriedB = (s: Game) => 100 - (s.clawTop + CLAW_H - 9) - PLUSH_H;
 
@@ -203,7 +181,8 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, overlay }: 
       render();
     });
 
-    const res = await waitFor(settled);
+    // 결과가 올 때까지 집게는 인형을 쥔 채 기다린다 (진행 단계는 기계 아래 패널에 표시)
+    const res = await settled;
     if (!res.ok) {
       // 판정이 안 됐으니 아무 일도 없던 것처럼 집게를 연다 (판 수·천장 그대로)
       s.open = 0.6;
@@ -223,6 +202,7 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, overlay }: 
       s.open = 1;
       s.busy = false;
       render();
+      onFinish?.();
       return;
     }
     const { outcome } = res;
@@ -316,7 +296,8 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, overlay }: 
     s.open = 1;
     s.busy = false;
     render();
-  }, [onGrab, onDelivered, render, say, waitFor]);
+    onFinish?.(outcome);
+  }, [onGrab, onDelivered, onFinish, render, say]);
 
   // 방향 버튼에 포커스가 있을 때 Enter로 한 칸씩
   const nudge = useCallback(
@@ -432,7 +413,7 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, overlay }: 
         )}
 
         {/* 집게 */}
-        <div className="absolute top-0 z-40 w-[14%] -translate-x-1/2" style={{ left: `${s.clawX + s.wobble}%`, height: `${s.clawTop + CLAW_H}%` }}>
+        <div className="absolute top-0 z-40 w-[14%] -translate-x-1/2" style={{ left: `${s.clawX}%`, height: `${s.clawTop + CLAW_H}%` }}>
           <div className="absolute left-1/2 top-0 w-[4px] -translate-x-1/2 bg-[#C9D2D6]" style={{ height: `${(s.clawTop / (s.clawTop + CLAW_H)) * 100 + 4}%` }} />
           <svg viewBox="0 0 100 100" className="absolute bottom-0 left-0 w-full" style={{ height: `${(CLAW_H / (s.clawTop + CLAW_H)) * 100}%` }} aria-hidden>
             <rect x="30" y="0" width="40" height="26" fill="#E3E8EA" stroke="#2A3236" strokeWidth="3" />
@@ -480,11 +461,15 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, overlay }: 
           <DirButton dir="left" disabled={busy} onHold={hold} onNudge={nudge} />
           <DirButton dir="right" disabled={busy} onHold={hold} onNudge={nudge} />
         </div>
-        <p className="hidden text-center text-[15px] leading-snug text-cream @[600px]:block">
-          ← → 로 위치를 맞추고
-          <br />
-          스페이스로 내리세요
-        </p>
+        {status ? (
+          <div className="hidden min-w-0 flex-1 justify-center @[600px]:flex">{status}</div>
+        ) : (
+          <p className="hidden text-center text-[15px] leading-snug text-cream @[600px]:block">
+            ← → 로 위치를 맞추고
+            <br />
+            스페이스로 내리세요
+          </p>
+        )}
         <button type="button" onClick={drop} disabled={busy} className="arcade-btn arcade-btn-drop">
           <span className="font-display text-[22px] leading-none sm:text-[26px]">내리기</span>
           <span className="hidden text-[12px] font-bold leading-none opacity-80 @[480px]:block">SPACE</span>

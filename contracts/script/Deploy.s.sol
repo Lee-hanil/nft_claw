@@ -42,6 +42,8 @@ contract Deploy is Script {
         uint32 callbackGas = uint32(vm.envOr("CALLBACK_GAS_LIMIT", uint256(300_000)));
         bool nativePayment = vm.envOr("VRF_NATIVE_PAYMENT", false);
         uint16 dailyLimit = uint16(vm.envOr("DAILY_LIMIT", uint256(50)));
+        // 예: https://<도메인>/api/penguin/  (끝의 / 포함, 비우면 이미지 없이 배포)
+        string memory imageBaseURI = vm.envOr("IMAGE_BASE_URI", string(""));
 
         // 확인 블록 수는 코디네이터가 허용하는 최솟값
         (uint16 minConfirmations, uint32 maxGas,,,,,,,) = ICoordinatorConfig(coordinator).s_config();
@@ -53,9 +55,11 @@ contract Deploy is Script {
         console2.log("callbackGasLimit     ", callbackGas);
         console2.log("nativePayment        ", nativePayment);
         console2.log("dailyLimit           ", dailyLimit);
+        console2.log("imageBaseURI         ", imageBaseURI);
 
         vm.startBroadcast();
         claw = new PenguinClaw(coordinator, keyHash, subId, minConfirmations, callbackGas, nativePayment, dailyLimit);
+        if (bytes(imageBaseURI).length > 0) claw.setImageBaseURI(imageBaseURI);
         _addConsumer(coordinator, subId, address(claw));
         vm.stopBroadcast();
 

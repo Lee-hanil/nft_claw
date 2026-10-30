@@ -1,8 +1,16 @@
 # NFT 인형뽑기
 
 오락실 인형뽑기 웹 게임. 집게로 펭귄 인형을 건지면, 16자리 DNA로 생김새가 정해진 NFT 카드가 됩니다.
-지금은 프론트엔드만 있습니다 (판정은 브라우저, 컬렉션은 localStorage).
-다음 단계 범위: **Sepolia 테스트넷, 무료 뽑기, 거래 기능 없음**, 판정은 Chainlink VRF v2.5 콜백 안에서 → [온체인 구조](#온체인-구조-sepolia--chainlink-vrf-v25)
+두 가지 모드로 돕니다.
+
+| 모드 | 언제 | 판정 | 저장 |
+| --- | --- | --- | --- |
+| 로컬 | `NEXT_PUBLIC_CLAW_ADDRESS`가 없을 때, 또는 `?debug=1`·`?local=1` | 브라우저 | localStorage |
+| 체인 | 컨트랙트 주소가 있을 때 | PenguinClaw 컨트랙트의 Chainlink VRF v2.5 콜백 | 지갑의 NFT (소울바운드) |
+
+> 배포 전입니다. 남은 할 일과 배포 순서는 [TODO.md](TODO.md)
+
+체인 범위: **Sepolia 테스트넷, 무료 뽑기(주소당 하루 50판, 매일 오전 9시(한국시간) 초기화), 거래 기능 없음** → [온체인 구조](#온체인-구조-sepolia--chainlink-vrf-v25)
 
 ## 실행
 
@@ -11,11 +19,16 @@ npm install
 npm run dev          # http://localhost:3000
 ```
 
-- 개발자 모드: http://localhost:3000/?debug=1
+- 개발자 모드: http://localhost:3000/?debug=1 (항상 로컬 모드, 진행 단계·실패 화면 확인용)
+- 체인 모드: `.env.example`을 `.env.local`로 복사해 컨트랙트 주소를 넣습니다
+- 로컬 체인으로 체인 모드 해 보기: `npm run chain:local` → 출력된 값을 `.env.local`에 넣고 `npm run dev`
+  (anvil + VRF Mock + PenguinClaw를 띄우고, 실제 VRF 노드처럼 3블록 뒤 난수를 보내는 응답기까지 실행)
 - 프로덕션 빌드: `npm run build && npm start`
-- 테스트: `npm test` (특성 표 규칙, 유전자 전수 검사, 확률·천장·DNA 몬테카를로, 저장·서비스, 생성 파일 최신 여부)
+- 테스트: `npm test` (특성 표 규칙, 유전자 전수 검사, 확률·천장·DNA 몬테카를로, 저장·서비스, 생성 파일 최신 여부,
+  Foundry가 있으면 anvil 위의 실제 컨트랙트로 ChainGachaService 통합 테스트까지)
 - 컨트랙트 테스트: `npm run test:contracts` ([Foundry](https://getfoundry.sh) 필요, `git submodule update --init --recursive` 먼저)
 - 특성 표(`traits.ts`)를 고치면: `npm run gen:contracts` → Solidity 상수 라이브러리와 테스트 벡터를 다시 만듭니다
+- 컨트랙트를 고치면: `npm run gen:abi` → `src/lib/chain/abi.ts`를 다시 만듭니다
 
 ## 조작
 
@@ -73,13 +86,25 @@ src/lib/gacha/           ← 뽑기 로직 (화면과 분리, React 의존 없�
   engine.ts              순수 판정 함수: resolvePull, applyOutcome, 천장  ← 컨트랙트 콜백과 같은 규칙
   reveal.ts              공개 대기(스포일러 방지)·소유권 확정 표시
   storage.ts             localStorage 저장/불러오기·검사(sanitizeState)·탭 동기화 (키 nft-claw:v2)
-  errors.ts              GachaError (rejected / network / timeout / unknown)
-  service.ts             GachaService 인터페이스 + LocalGachaService  ← 체인 연결 지점
+  errors.ts              GachaError (rejected / network / timeout / limit / unknown)
+  service.ts             GachaService 인터페이스 + LocalGachaService
+  chainService.ts        ChainGachaService (play → 영수증 → 확인 블록 → PlayResolved, 이어 받기)
+src/lib/chain/
+  config.ts              체인 모드 설정 (환경변수), 탐색기 링크
+  wallet.ts              지갑 어댑터: 브라우저 지갑(EIP-1193) / 개인키(테스트)
+  abi.ts                 PenguinClaw ABI (생성 파일)
+src/app/api/penguin/[tokenId]/route.ts   펭귄 SVG (imageBaseURI 연결용)
+scripts/
+  contract-tables.ts     traits.ts → Solidity 상수·테스트 벡터
+  gen-abi.ts             Foundry 빌드 결과 → abi.ts
+  local-chain.ts         anvil + Mock + 배포 + 로컬 VRF 응답기
   *.test.ts              vitest
 src/components/
   Game.tsx               화면 조립, 서비스 호출, 확정·재시도·결과 확인 흐름
   ClawMachine.tsx        집게 기계 애니메이션·조작 (응답을 기다리는 동안 집게가 흔들림)
-  ClaimStatus.tsx        소유권 확정 패널, 요청 실패·결과 지연 알림
+  ClaimStatus.tsx        소유권 확정 패널, 요청 실패·결과 지연 알림, 유리창 안내
+  PlayProgress.tsx       진행 단계 (전송됨 → 블록 확인 → 난수 도착 → 공개) + 탐색기 링크
+  ChainPanel.tsx         지갑·오늘 남은 판, 기계가 잠긴 이유(지갑·네트워크·한도)
   PrizeReveal.tsx        카드 뒤집기 + 등급별 연출, 상세 카드 보기
   NftCard.tsx            NFT 카드 (상세 / 썸네일 / 뒷면)
   PenguinArt.tsx         펭귄 SVG 파츠 조합
@@ -101,7 +126,8 @@ src/components/
 | 토큰 | **소울바운드 (ERC-5192).** 전송·승인 불가, `locked()`는 항상 true, 민팅 때 `Locked` 이벤트. 주인은 소각 가능 |
 | 하루 한도 | 주소당 하루(UTC) **50판**, 쿨다운 없음. 운영자가 `setDailyLimit`으로 변경, 0이면 새 플레이 중지 |
 | 콜백 가스 | 측정한 최악의 경우 약 139k → 기본 300k, 하한 200k |
-| 메타데이터 | `tokenURI`가 체인에서 JSON을 바로 만든다 (등급, DNA, 부위별 특성 이름). 이미지는 `imageBaseURI`를 정하면 붙음 |
+| 메타데이터 | `tokenURI`가 체인에서 JSON을 바로 만든다 (등급, DNA, 부위별 특성 이름). 이미지는 `imageBaseURI` + tokenId |
+| 이미지 | 우선 Next.js `/api/penguin/{tokenId}`가 체인의 DNA·등급을 읽어 카드와 같은 SVG를 돌려준다. 온체인 SVG는 나중에 |
 
 ### 원칙
 
@@ -194,19 +220,31 @@ contracts/
 
 ### 프론트 연결
 
-화면은 `GachaService`만 부릅니다 (`src/lib/gacha/service.ts` 상단 주석에 메서드별 체인 동작이 정리돼 있습니다).
-`ChainGachaService`를 같은 인터페이스로 만들고 `Game.tsx`의 `createService`만 바꾸면 됩니다.
+화면은 `GachaService`만 부릅니다. 컨트랙트 주소가 있으면 `ChainGachaService`(`src/lib/gacha/chainService.ts`)가 쓰입니다.
+
+**진행 단계**: 내리기를 누르면 집게가 내려가는 동안 지갑 서명을 받고, 인형을 쥔 채 결과를 기다립니다.
+데스크톱은 조작판 가운데, 폰은 기계 아래 패널에 단계가 보입니다.
+
+| 단계 | 언제 | 링크 |
+| --- | --- | --- |
+| 전송됨 | 서명 → `play()` 트랜잭션 접수 | 플레이 트랜잭션 (Etherscan) |
+| 블록 확인 n/3 | 영수증의 `PlayRequested`로 requestId를 얻고, 확인 블록이 쌓이는 동안 | |
+| 난수 도착 | `PlayResolved(requestId)` 발견 (VRF 콜백 = 판정·민팅) | 난수 트랜잭션 (Etherscan) |
+| 공개 | 당첨: 카드가 뒤집힐 때 / 실패: 집게 연출이 끝날 때 | 카드에 토큰 링크 |
+
+결과가 체인에 먼저 기록되더라도, 기다리는 판의 토큰과 천장 변화는 연출이 끝날 때까지 화면에 나오지 않습니다 (스포일러 방지).
 
 | 상황 | 서비스가 던지는 것 | 화면 |
 | --- | --- | --- |
+| 지갑 없음 / 미연결 / 다른 네트워크 | — (`state.chain`) | 유리창 위 안내 + [지갑 연결]·[네트워크 전환], 기계 잠금 |
+| 하루 한도 소진 | `GachaError("limit")` (보내기 전에 확인) | 유리창 위 "오늘 50판을 다 했어요 · 매일 오전 9시(한국시간) 초기화" |
 | 지갑 서명 거절 | `GachaError("rejected")` | 빈 집게 복귀 + "판 수·천장 그대로" 알림 |
 | RPC 실패 (전송 전) | `GachaError("network")` | 위와 같음 |
-| `play()`는 들어갔는데 응답 대기 초과 | `GachaError("timeout", { requestId })` | 기계 잠금 + [결과 확인] → `resumePull()` |
-| 새로고침 | — | 불러올 때 `resumePull()`로 이어 받기, 확정 안 된 당첨은 자동 확정 |
+| `play()`는 들어갔는데 응답 대기 초과 (5분) | `GachaError("timeout", { requestId })` | 기계 잠금 + [결과 확인] → `resumePull()` |
+| 새로고침·다른 기기 | — | 불러올 때 `resumePull()`: 저장값이 없으면 `playerInfo`의 대기 요청과 `PlayRequested` 로그로 찾아 이어 받기 |
 | `ownerOf` 확인 실패 | `claimPrize`가 던짐 | 유리창 위 [다시 시도] |
 
-- 메타데이터 `attributes`는 `decodeDna(dna, grade)` 결과(부위 이름, 특성 이름, 희귀도)를 그대로 씁니다.
-- DNA → 특성의 Solidity 예시(`geneAt`, `pick`)는 `decode.ts` 상단 주석에 있습니다. `traits.ts` 가중치 표를 상수 배열로 옮기면 `decodeDnaIndexes`와 같은 결과가 나옵니다.
+컬렉션은 `PlayResolved(player)` 로그로 만들고 (소각한 토큰은 `Transfer(player → 0)`로 뺌), 공개 대기·이어 받기 정보만 localStorage에 (체인, 컨트랙트, 주소)별로 둡니다.
 
 ### 테스트와 배포
 
@@ -222,3 +260,18 @@ forge script script/Deploy.s.sol --rpc-url $SEPOLIA_RPC_URL --broadcast \
 
 배포 전 준비: [vrf.chain.link](https://vrf.chain.link)에서 Sepolia 구독을 만들고 테스트 LINK를 넣습니다.
 배포자가 구독 주인이면 스크립트가 컨슈머 등록까지 합니다.
+배포할 때 `IMAGE_BASE_URI=https://<도메인>/api/penguin/`을 주면 스크립트가 `setImageBaseURI`까지 부릅니다.
+(나중에 바꿀 때는 운영자가 `setImageBaseURI`를 직접 호출)
+
+### 펭귄 이미지 API
+
+`GET /api/penguin/{tokenId}` (또는 `{tokenId}.svg`)
+
+| 응답 | 경우 |
+| --- | --- |
+| 200 `image/svg+xml` 600×600 | 체인에서 `dnaOf`·`gradeOf`를 읽어 카드와 같은 `PenguinSvg`로 그림. `Cache-Control: immutable` (DNA는 바뀌지 않음) |
+| 404 | 없는 토큰 (또는 소각됨) |
+| 400 | tokenId가 숫자가 아님 |
+| 503 | 컨트랙트 주소가 설정되지 않음 (로컬 모드) |
+
+라우트 핸들러는 서버 컴포넌트용 React로 돌아서 훅을 쓸 수 없습니다. 그래서 그림은 훅 없는 `PenguinSvg`로 그리고, 화면의 `PenguinArt`는 `useId`로 id만 붙여 같은 그림을 씁니다.

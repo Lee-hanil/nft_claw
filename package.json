@@ -10,12 +10,15 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "gen:contracts": "tsx --tsconfig tsconfig.json scripts/contract-tables.ts",
-    "test:contracts": "cd contracts && forge test"
+    "test:contracts": "cd contracts && forge test",
+    "gen:abi": "cd contracts && forge build && cd .. && tsx --tsconfig tsconfig.json scripts/gen-abi.ts",
+    "chain:local": "tsx --tsconfig tsconfig.json scripts/local-chain.ts"
   },
   "dependencies": {
     "next": "16.4.3",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "viem": "2.57.0"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "^4",

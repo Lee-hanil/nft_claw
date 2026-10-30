@@ -44,6 +44,31 @@ export interface PendingReveal {
   claimed: boolean;
 }
 
+/** 체인 모드에서만 있는 정보 (지갑·네트워크·하루 한도) */
+export interface ChainStatus {
+  /** 브라우저에 지갑(EIP-1193)이 있는지 */
+  walletAvailable: boolean;
+  account: string | null;
+  /** 지갑이 다른 네트워크에 있음 */
+  wrongNetwork: boolean;
+  networkName: string;
+  contract: string;
+  /** 블록 탐색기 주소 (로컬 체인이면 없음) */
+  explorer: string | null;
+  /** 오늘(UTC 0시 = 한국시간 오전 9시 기준) 플레이 수와 한도 */
+  daily: { used: number; limit: number };
+}
+
+/**
+ * 한 판의 진행 단계 (체인: 서명 → 전송됨 → 블록 확인 중 → 난수 도착).
+ * "공개"는 화면이 카드를 뒤집는 단계라 여기에는 없다
+ */
+export type PullProgress =
+  | { stage: "signing" }
+  | { stage: "sent"; txHash: string }
+  | { stage: "confirming"; txHash: string; requestId: string; confirmations: number; required: number }
+  | { stage: "fulfilled"; txHash: string; requestId: string; fulfillTxHash: string };
+
 export interface GachaState {
   /** 레어 이상을 못 뽑은 연속 플레이 횟수 */
   pityCount: number;
@@ -51,6 +76,8 @@ export interface GachaState {
   nextSerial: number;
   collection: OwnedPenguin[];
   pendingReveal: PendingReveal[];
+  /** 체인 모드에서만 */
+  chain?: ChainStatus;
 }
 
 export interface Rates {

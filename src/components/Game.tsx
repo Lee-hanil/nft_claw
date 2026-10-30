@@ -1,24 +1,38 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { readChainConfig, tokenUrl } from "@/lib/chain/config";
+import { injectedWallet } from "@/lib/chain/wallet";
+import { createChainGachaService } from "@/lib/gacha/chainService";
 import { getRates } from "@/lib/gacha/config";
 import { type GachaError, toGachaError } from "@/lib/gacha/errors";
 import { nextPending, visibleState } from "@/lib/gacha/reveal";
 import { createLocalGachaService, type GachaService, type PullResult } from "@/lib/gacha/service";
-import type { GachaState, OwnedPenguin } from "@/lib/gacha/types";
+import type { GachaState, OwnedPenguin, PullOutcome, PullProgress } from "@/lib/gacha/types";
+import { ChainGate, ChainPanel, gateKind } from "./ChainPanel";
 import { ClaimStatus, type ClaimView, InfoNotice, PullErrorNotice } from "./ClaimStatus";
 import { ClawMachine } from "./ClawMachine";
 import { Collection } from "./Collection";
 import { NftCardThumb } from "./NftCard";
 import { PityMeter, RatesTable } from "./Panels";
+import { mergeProgress, PlayProgress, PlayProgressCompact, type ProgressView } from "./PlayProgress";
 import { PrizeReveal } from "./PrizeReveal";
 
 const BULBS = 22;
 
-function createService(): { debug: boolean; service: GachaService } {
-  const debug = new URLSearchParams(location.search).get("debug") === "1";
-  // 개발자 모드는 체인처럼 응답을 조금 늦춰 대기·재시도 화면을 볼 수 있게 한다
-  return { debug, service: createLocalGachaService(getRates(debug), { latencyMs: debug ? 700 : 0 }) };
+/**
+ * 컨트랙트 주소가 설정돼 있으면 체인 모드, 아니면 로컬 모드.
+ * ?debug=1(개발자 모드)·?local=1은 항상 로컬
+ */
+function createService(): { debug: boolean; onChain: boolean; service: GachaService } {
+  const params = new URLSearchParams(location.search);
+  const debug = params.get("debug") === "1";
+  const config = readChainConfig();
+  if (config && !debug && params.get("local") !== "1") {
+    return { debug, onChain: true, service: createChainGachaService({ config, wallet: injectedWallet() }) };
+  }
+  // 개발자 모드는 체인처럼 응답을 조금 늦춰 진행 단계·재시도 화면을 볼 수 있게 한다
+  return { debug, onChain: false, service: createLocalGachaService(getRates(debug), { latencyMs: debug ? 700 : 0 }) };
 }
 
 /** 진행 중인 소유권 확정 (serial별) */
@@ -26,7 +40,7 @@ type Claim = { serial: number } & ClaimView;
 
 export function Game() {
   // 이 컴포넌트는 브라우저에서만 렌더된다 (ClientGame 참고)
-  const [{ debug, service }] = useState(createService);
+  const [{ debug, onChain, service }] = useState(createService);
   const rates = service.rates;
   const [state, setStateRaw] = useState<GachaState | null>(null);
   const [loadError, setLoadError] = useState<GachaError | null>(null);
@@ -44,6 +58,11 @@ export function Game() {
   const [fresh, setFresh] = useState<Set<number>>(() => new Set());
   const [toPop, setToPop] = useState<Set<number>>(() => new Set());
   const [devNote, setDevNote] = useState("");
+  // 이번 판 진행 단계 (체인·개발자 모드에서 기계 아래에 표시)
+  const [progress, setProgress] = useState<ProgressView | null>(null);
+  const onProgress = useCallback((p: PullProgress) => setProgress((prev) => mergeProgress(prev, p)), []);
+  const markRevealed = useCallback((result: "win" | "miss") => setProgress((prev) => prev && { ...prev, stage: "revealed", result }), []);
+  const [walletBusy, setWalletBusy] = useState(false);
   const stateRef = useRef<GachaState | null>(null);
   const setState = useCallback((s: GachaState) => {
     stateRef.current = s;
@@ -71,22 +90,25 @@ export function Game() {
       if (!res) return;
       setState(res.state);
       if (res.owned) runClaim(res.owned.serial);
-      else setInfo("기다리던 판의 결과가 도착했어요. 아쉽게도 놓쳤습니다.");
+      else {
+        setInfo("기다리던 판의 결과가 도착했어요. 아쉽게도 놓쳤습니다.");
+        markRevealed("miss");
+      }
     },
-    [runClaim, setState],
+    [markRevealed, runClaim, setState],
   );
 
   // timeout 뒤 [결과 확인]
   const resume = useCallback(async () => {
     setResuming(true);
     try {
-      applyResumed(await service.resumePull());
+      applyResumed(await service.resumePull(onProgress));
     } catch (e) {
       setPullError(toGachaError(e));
     } finally {
       setResuming(false);
     }
-  }, [applyResumed, service]);
+  }, [applyResumed, onProgress, service]);
 
   const onLoaded = useCallback(
     (s: GachaState) => {
@@ -96,9 +118,9 @@ export function Game() {
       const p = nextPending(s);
       if (p && !p.claimed) runClaim(p.owned.serial);
       // 결과를 못 받고 끝난 요청이 있으면 이어서 기다린다 (체인: inFlightRequest)
-      else service.resumePull().then(applyResumed, (e) => setPullError(toGachaError(e)));
+      else service.resumePull(onProgress).then(applyResumed, (e) => setPullError(toGachaError(e)));
     },
-    [applyResumed, runClaim, service, setState],
+    [applyResumed, onProgress, runClaim, service, setState],
   );
   const load = useCallback(() => {
     service.load().then(onLoaded, (e) => setLoadError(toGachaError(e)));
@@ -111,17 +133,40 @@ export function Game() {
   const onGrab = useCallback(async () => {
     setPullError(null);
     setInfo("");
+    setProgress({ stage: "signing" });
     try {
-      const res = await service.pull();
+      const res = await service.pull(onProgress);
       if (res.owned) setInFlight(res.owned.serial);
       setState(res.state);
       return res.outcome;
     } catch (e) {
       const err = toGachaError(e);
       setPullError(err);
+      // 결과 대기 초과면 진행 상황(트랜잭션 링크)을 남겨 둔다
+      if (err.code !== "timeout") setProgress(null);
       throw err;
     }
-  }, [service, setState]);
+  }, [onProgress, service, setState]);
+
+  // 실패 연출이 끝나면 "공개" 단계 완료 (당첨은 카드가 뒤집힐 때)
+  const onFinish = useCallback((outcome?: PullOutcome) => outcome?.kind === "miss" && markRevealed("miss"), [markRevealed]);
+
+  const runWallet = useCallback(
+    async (fn: () => Promise<GachaState>) => {
+      setWalletBusy(true);
+      setPullError(null);
+      try {
+        setState(await fn());
+      } catch (e) {
+        setPullError(toGachaError(e));
+      } finally {
+        setWalletBusy(false);
+      }
+    },
+    [setState],
+  );
+  const connectWallet = useCallback(() => runWallet(service.wallet!.connect), [runWallet, service]);
+  const switchNetwork = useCallback(() => runWallet(service.wallet!.switchNetwork), [runWallet, service]);
 
   const onDelivered = useCallback(() => {
     const p = stateRef.current && nextPending(stateRef.current);
@@ -133,11 +178,12 @@ export function Game() {
   const onRevealed = useCallback(
     (owned: OwnedPenguin) => {
       setShown(owned);
-      service.reveal(owned.serial).then(setState);
+      markRevealed("win");
+      service.reveal(owned.serial).then(setState, () => {});
       setFresh((f) => new Set(f).add(owned.serial));
       setToPop((f) => new Set(f).add(owned.serial));
     },
-    [service, setState],
+    [markRevealed, service, setState],
   );
 
   const reset = useCallback(async () => {
@@ -149,6 +195,7 @@ export function Game() {
     setInfo("");
     setFresh(new Set());
     setToPop(new Set());
+    setProgress(null);
   }, [service, setState]);
   const canReset = !!service.reset;
 
@@ -177,6 +224,13 @@ export function Game() {
   // 확정 안 된 당첨: 집게가 옮기는 중이 아니면 확정 상태를 유리창 위에 띄운다
   const unclaimed = pending && !pending.claimed && pending.owned.serial !== inFlight ? pending.owned.serial : null;
   const claimView: ClaimView = claim && claim.serial === unclaimed ? claim : { status: "idle" };
+
+  // 체인 모드에서 기계가 잠긴 이유 (지갑·네트워크·하루 한도)
+  const chain = state.chain;
+  const playing = (!!progress && progress.stage !== "revealed") || !!pending;
+  const gate = gateKind(chain, playing);
+  const explorer = chain?.explorer ?? null;
+  const linkFor = (o: OwnedPenguin) => (chain && o.tokenId ? tokenUrl(explorer, chain.contract, o.tokenId) : null);
 
   const openCard = (o: OwnedPenguin) => {
     setReplay(o);
@@ -216,13 +270,26 @@ export function Game() {
           <div className="mt-3 sm:mt-5">
             <ClawMachine
               // 결과를 기다리는 요청이 있으면 새로 뽑지 않는다 (컨트랙트도 주소당 요청 하나)
-              locked={overlayOpen || !!pending || pullError?.code === "timeout"}
+              locked={overlayOpen || !!pending || pullError?.code === "timeout" || !!gate}
               pityNext={service.willHitPity(state)}
               onGrab={onGrab}
               onDelivered={onDelivered}
-              overlay={unclaimed !== null && <ClaimStatus serial={unclaimed} claim={claimView} onRetry={() => runClaim(unclaimed)} />}
+              onFinish={onFinish}
+              status={(onChain || debug) && playing && progress ? <PlayProgressCompact progress={progress} /> : null}
+              overlay={
+                unclaimed !== null ? (
+                  <ClaimStatus serial={unclaimed} claim={claimView} onRetry={() => runClaim(unclaimed)} />
+                ) : gate && chain ? (
+                  <ChainGate kind={gate} chain={chain} busy={walletBusy} onConnect={connectWallet} onSwitch={switchNetwork} />
+                ) : null
+              }
             />
           </div>
+          {(onChain || debug) && progress && (
+            <div className="mt-3">
+              <PlayProgress progress={progress} explorer={explorer} />
+            </div>
+          )}
           {pullError ? (
             <div className="mt-3">
               <PullErrorNotice error={pullError} onResume={resume} resuming={resuming} onDismiss={() => setPullError(null)} />
@@ -236,6 +303,14 @@ export function Game() {
 
         {/* 사이드 */}
         <aside className="game-side">
+          {chain && (
+            <ChainPanel
+              chain={chain}
+              busy={walletBusy}
+              onConnect={connectWallet}
+              onSwitch={switchNetwork}
+            />
+          )}
           <PityMeter count={view.pityCount} limit={rates.pityLimit} />
           <RatesTable rates={rates} debug={debug} />
           <section aria-labelledby="last-h" className="bg-panel p-5 sm:p-6">
@@ -332,14 +407,15 @@ export function Game() {
         onPopped={popped}
         onOpen={openCard}
         onReset={canReset ? reset : undefined}
+        onChain={onChain}
       />
       </div>
 
       {replay ? (
-        <PrizeReveal key={`replay-${replay.serial}`} owned={replay} replay onClose={() => setReplay(null)} />
+        <PrizeReveal key={`replay-${replay.serial}`} owned={replay} replay onClose={() => setReplay(null)} tokenLink={linkFor(replay)} />
       ) : live ? (
         // 공개 전(pending) → 공개 후(shown)로 바뀌어도 같은 key라 카드가 그대로 유지된다
-        <PrizeReveal key={`live-${live.serial}`} owned={live} onRevealed={onRevealed} onClose={() => setShown(null)} />
+        <PrizeReveal key={`live-${live.serial}`} owned={live} onRevealed={onRevealed} onClose={() => setShown(null)} tokenLink={linkFor(live)} />
       ) : null}
     </>
   );

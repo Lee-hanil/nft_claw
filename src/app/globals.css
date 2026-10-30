@@ -154,6 +154,39 @@ body {
     content: "…";
   }
 }
+/* 진행 단계: 전광판 막대 */
+.progress-bar {
+  display: block;
+  height: 8px;
+}
+.progress-done {
+  background: var(--color-marquee);
+}
+.progress-now {
+  background: var(--color-marquee);
+  animation: progress-blink 1s steps(2, jump-none) infinite;
+}
+.progress-todo {
+  background: #3a3440;
+}
+@keyframes progress-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress-now {
+    animation: none;
+  }
+}
+.progress-link {
+  color: var(--color-marquee);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.progress-link:hover {
+  color: var(--color-cream);
+}
 .dev-btn {
   background: var(--color-ink-dark);
   color: var(--color-cream);

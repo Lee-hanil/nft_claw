@@ -23,9 +23,11 @@ interface Props {
   /** 카드가 뒤집혀 공개된 순간 (이때 컬렉션·천장 등에 반영) */
   onRevealed?: (owned: OwnedPenguin) => void;
   onClose: () => void;
+  /** 블록 탐색기의 토큰 페이지 (체인 모드) */
+  tokenLink?: string | null;
 }
 
-export function PrizeReveal({ owned, replay, onRevealed, onClose }: Props) {
+export function PrizeReveal({ owned, replay, onRevealed, onClose, tokenLink }: Props) {
   const [flipped, setFlipped] = useState(!!replay);
   const closeRef = useRef<HTMLButtonElement>(null);
   const name = penguinName(owned.dna, owned.rarity);
@@ -146,6 +148,11 @@ export function PrizeReveal({ owned, replay, onRevealed, onClose }: Props) {
           <button ref={closeRef} type="button" onClick={onClose} className="arcade-btn arcade-btn-wide">
             {replay ? "닫기" : "한 판 더"}
           </button>
+          {tokenLink && (
+            <a href={tokenLink} target="_blank" rel="noreferrer" className="progress-link text-[15px] font-bold">
+              Etherscan에서 토큰 보기 ↗
+            </a>
+          )}
         </div>
       )}
 

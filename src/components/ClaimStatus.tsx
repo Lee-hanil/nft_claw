@@ -8,6 +8,7 @@ const REASON: Record<GachaErrorCode, string> = {
   rejected: "지갑에서 요청을 거절했습니다.",
   network: "네트워크 연결이 불안정합니다.",
   timeout: "응답이 늦어지고 있습니다. 결과는 이미 기록돼 있으니 잠시 후 다시 확인해 주세요.",
+  limit: "오늘 플레이 한도를 다 썼습니다. 매일 오전 9시(한국시간)에 초기화됩니다.",
   unknown: "알 수 없는 오류가 났습니다.",
 };
 
@@ -76,7 +77,11 @@ export function PullErrorNotice({ error, onResume, resuming, onDismiss }: Notice
       <p className="min-w-0 flex-1 basis-[280px] text-[16px] font-bold leading-snug">
         {waiting
           ? "요청은 접수됐는데 결과가 늦어지고 있어요. 결과는 사라지지 않으니 잠시 후 확인해 주세요."
-          : `뽑기 요청이 전달되지 않았어요. ${REASON[error.code]} 판 수와 천장은 그대로이니 다시 내려 보세요.`}
+          : error.code === "limit"
+            ? REASON.limit
+            : error.code === "unknown" && error.message && error.message !== "unknown"
+              ? error.message
+              : `뽑기 요청이 전달되지 않았어요. ${REASON[error.code]} 판 수와 천장은 그대로이니 다시 내려 보세요.`}
       </p>
       {waiting ? (
         <button type="button" onClick={onResume} disabled={resuming} className="arcade-btn arcade-btn-retry">
@@ -100,5 +105,33 @@ export function InfoNotice({ text, onDismiss }: { text: string; onDismiss: () =>
         닫기
       </button>
     </div>
+  );
+}
+
+interface GlassNoticeProps {
+  title: string;
+  body: string;
+  action?: { label: string; onClick?: () => void; href?: string; disabled?: boolean };
+}
+
+/** 유리창 위 안내 (지갑 연결·네트워크·하루 한도). 기계가 잠긴 이유와 풀 방법 */
+export function GlassNotice({ title, body, action }: GlassNoticeProps) {
+  return (
+    <section aria-labelledby="glass-h" role="status" className="w-full max-w-[440px] bg-cream p-4 text-ink-dark sm:p-6">
+      <h2 id="glass-h" className="font-display text-[clamp(22px,4.4cqw,34px)] leading-none">
+        {title}
+      </h2>
+      <p className="mt-2 text-[15px] font-bold leading-snug sm:mt-3 sm:text-[16px]">{body}</p>
+      {action &&
+        (action.href ? (
+          <a href={action.href} target="_blank" rel="noreferrer" className="arcade-btn arcade-btn-retry mt-3 sm:mt-5">
+            {action.label}
+          </a>
+        ) : (
+          <button type="button" onClick={action.onClick} disabled={action.disabled} className="arcade-btn arcade-btn-retry mt-3 sm:mt-5">
+            {action.label}
+          </button>
+        ))}
+    </section>
   );
 }

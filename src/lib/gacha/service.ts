@@ -2,31 +2,16 @@
  * 뽑기 결과 처리 계층. 화면은 이 인터페이스만 호출한다.
  * 모든 호출은 비동기이고, 실패하면 GachaError를 던진다 (화면이 code를 보고 재시도 방법을 고른다).
  *
- * 지금은 LocalGachaService(localStorage, 브라우저에서 판정)만 있다. 개발·연출 확인용이다.
- *
- * ── 체인 연동 (Sepolia + Chainlink VRF v2.5) ─────────────────────────────
- * 판정(집게 성공·등급·DNA·천장)은 전부 컨트랙트의 VRF 콜백 안에서 한다.
- * 브라우저는 play()를 부르고 결과 이벤트를 받아 보여주기만 한다. 등급·DNA를 인자로 받는 mint는 만들지 않는다.
- * 자세한 구조와 공격 대응은 README "온체인 구조" 참고.
- *
- * ChainGachaService가 각 메서드에서 할 일:
- * - load         pityOf / playsOf(player) 읽기 + PlayResolved(player) 로그로 컬렉션 구성.
- *                공개 대기(pendingReveal)는 화면 연출용이라 localStorage에 (chainId, 주소)별로 둔다
- * - pull         play() 전송 → 영수증의 PlayRequested에서 requestId → PlayResolved(requestId) 대기.
- *                서명 거절 = rejected, 전송 실패 = network, 응답 대기 초과 = timeout(requestId 포함)
- * - resumePull   inFlightRequest(player)가 있으면 그 결과를 다시 기다린다 (새로고침·timeout 뒤)
- * - claimPrize   민팅은 콜백에서 이미 끝났다. PlayResolved의 tokenId로 ownerOf를 확인하고
- *                tokenId·txHash를 채운다 (RPC 실패 시 화면이 재시도)
- * - reveal       체인과 무관. localStorage의 공개 대기에서만 뺀다
- * - subscribe    PlayResolved(player) 구독 + 지갑 계정·체인 변경
- * - rates        컨트랙트 상수와 같은 값 (화면 표시용)
- * - reset, dev   없음 (체인 기록은 지울 수 없다)
+ * 구현은 두 가지:
+ * - LocalGachaService (이 파일): localStorage, 브라우저에서 판정. 개발·연출 확인용
+ * - ChainGachaService (chainService.ts): PenguinClaw 컨트랙트. 판정은 VRF 콜백 안에서
+ * 화면(Game.tsx)은 NEXT_PUBLIC_CLAW_ADDRESS가 있으면 체인, 없거나 ?debug=1이면 로컬을 쓴다.
  */
 import { applyOutcome, isPityPull, resolvePull, type Rng } from "./engine";
 import { GachaError } from "./errors";
 import { markClaimed, markRevealed } from "./reveal";
 import { emptyState, loadState, saveState, subscribeState } from "./storage";
-import type { GachaState, OwnedPenguin, PullOutcome, Rates } from "./types";
+import type { GachaState, OwnedPenguin, PullOutcome, PullProgress, Rates } from "./types";
 
 export interface PullResult {
   outcome: PullOutcome;
@@ -41,9 +26,9 @@ export interface GachaService {
    * 내리기를 누른 순간 호출. 결과가 정해질 때까지 기다린다. 당첨이면 공개 대기(claimed: false)에 넣는다.
    * 결과를 기다리는 요청이 이미 있으면 GachaError("unknown") (컨트랙트도 한 주소에 요청 하나만 허용)
    */
-  pull(): Promise<PullResult>;
+  pull(onProgress?: (p: PullProgress) => void): Promise<PullResult>;
   /** 결과를 못 받은 요청(timeout·새로고침)이 있으면 그 결과를 다시 기다린다. 없으면 null */
-  resumePull(): Promise<PullResult | null>;
+  resumePull(onProgress?: (p: PullProgress) => void): Promise<PullResult | null>;
   /** 당첨 인형을 소유권으로 확정한다. 성공하면 공개 대기의 claimed가 true가 된다 */
   claimPrize(serial: number): Promise<GachaState>;
   /** 카드가 뒤집혀 공개된 순간 호출: 공개 대기에서 뺀다 */
@@ -53,6 +38,11 @@ export interface GachaService {
   subscribe(onChange: (state: GachaState) => void): () => void;
   /** 기록 초기화 (지울 수 있는 저장소만) */
   reset?(): Promise<GachaState>;
+  /** 체인 모드: 지갑 연결·네트워크 전환. 바뀐 상태를 돌려준다 */
+  wallet?: {
+    connect(): Promise<GachaState>;
+    switchNetwork(): Promise<GachaState>;
+  };
   /** 개발자 모드 전용 */
   dev?: {
     setPity(count: number): GachaState;
@@ -89,6 +79,16 @@ export function createLocalGachaService(rates: Rates, { rng = Math.random, now =
   let awaiting: string | null = null;
   let requestSeq = 0;
 
+  const fakeHash = () => `0x${Array.from({ length: 64 }, () => Math.floor(Math.random() * 16).toString(16)).join("")}`;
+  /** 블록 확인 3번 → 난수 도착 흉내 */
+  const confirm = async (txHash: string, requestId: string, onProgress?: (p: PullProgress) => void) => {
+    for (let n = 0; n <= 3; n++) {
+      onProgress?.({ stage: "confirming", txHash, requestId, confirmations: n, required: 3 });
+      await delay(latencyMs / 2);
+    }
+    onProgress?.({ stage: "fulfilled", txHash, requestId, fulfillTxHash: fakeHash() });
+  };
+
   /** 체인에서는 VRF 콜백이 하는 일: 판정 → 상태 반영 → 저장 */
   const settle = (): PullResult => {
     const state = loadState();
@@ -115,21 +115,28 @@ export function createLocalGachaService(rates: Rates, { rng = Math.random, now =
       return loadState();
     },
 
-    async pull() {
-      await delay(latencyMs);
+    async pull(onProgress) {
       if (awaiting) throw new GachaError("unknown", "결과를 기다리는 요청이 있습니다");
+      // 체인과 같은 진행 단계를 흉내 낸다 (개발자 모드에서 진행 UI 확인용)
+      onProgress?.({ stage: "signing" });
+      await delay(latencyMs);
       fail("pull");
+      const txHash = fakeHash();
+      onProgress?.({ stage: "sent", txHash });
+      const requestId = `local-${++requestSeq}`;
       if (failing.delete("timeout")) {
-        awaiting = `local-${++requestSeq}`;
-        throw new GachaError("timeout", "개발자 모드: 응답 대기 초과", { requestId: awaiting });
+        awaiting = requestId;
+        throw new GachaError("timeout", "개발자 모드: 응답 대기 초과", { requestId });
       }
+      await confirm(txHash, requestId, onProgress);
       return settle();
     },
 
-    async resumePull() {
-      await delay(latencyMs);
+    async resumePull(onProgress) {
       if (!awaiting) return null;
+      const requestId = awaiting;
       awaiting = null;
+      await confirm(fakeHash(), requestId, onProgress);
       return settle();
     },
 
