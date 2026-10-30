@@ -17,6 +17,16 @@ describe("확률 설정", () => {
   });
 });
 
+describe("컨트랙트 정수 상수와 일치 (README 온체인 구조)", () => {
+  it("집게 성공 = CATCH_BPS / 10_000, 등급 = 정수 / 100_000, 천장 = 200", () => {
+    expect(NORMAL_RATES.catchRate * 10_000).toBe(3000);
+    expect(Math.round(NORMAL_RATES.rarity.common * 100_000)).toBe(89_900);
+    expect(Math.round(NORMAL_RATES.rarity.rare * 100_000)).toBe(10_000);
+    expect(Math.round(NORMAL_RATES.rarity.legendary * 100_000)).toBe(100);
+    expect(NORMAL_RATES.pityLimit).toBe(200);
+  });
+});
+
 describe("몬테카를로: 판정 확률", () => {
   it("집게 성공률이 catchRate를 따른다", () => {
     const rng = seeded(11);

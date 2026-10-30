@@ -1,7 +1,8 @@
 # NFT 인형뽑기
 
 오락실 인형뽑기 웹 게임. 집게로 펭귄 인형을 건지면, 16자리 DNA로 생김새가 정해진 NFT 카드가 됩니다.
-1단계: 프론트엔드만 (지갑·블록체인 연결 없음, 컬렉션은 localStorage 저장).
+지금은 프론트엔드만 있습니다 (판정은 브라우저, 컬렉션은 localStorage).
+다음 단계 범위: **Sepolia 테스트넷, 무료 뽑기, 거래 기능 없음**, 판정은 Chainlink VRF v2.5 콜백 안에서 → [온체인 구조](#온체인-구조-sepolia--chainlink-vrf-v25)
 
 ## 실행
 
@@ -12,6 +13,7 @@ npm run dev          # http://localhost:3000
 
 - 개발자 모드: http://localhost:3000/?debug=1
 - 프로덕션 빌드: `npm run build && npm start`
+- 테스트: `npm test` (특성 표 규칙, 유전자 전수 검사, 확률·천장·DNA 몬테카를로, 저장·서비스)
 
 ## 조작
 
@@ -32,6 +34,19 @@ npm run dev          # http://localhost:3000
 | 천장 | 200판 연속 레어 미만이면 200번째 판은 집게 성공 + 레어 이상 확정 (레어:전설 = 10:0.1 비율 유지) | 동일. "천장 직전으로" 버튼 제공 |
 
 실패할 때는 세 가지 지점 중 하나에서 떨어집니다: 집는 순간 미끄러짐 / 들어 올리다 추락 / 출구로 옮기다 추락.
+(떨어지는 지점은 연출일 뿐입니다. 판정은 성공·실패와 등급뿐입니다.)
+
+### 개발자 모드 버튼
+
+| 버튼 | 하는 일 |
+| --- | --- |
+| 천장 직전으로 | 천장 카운터를 199로 |
+| 다음 뽑기 실패 | 다음 요청이 전달되지 않음 (판 수 그대로, 다시 내리면 됨) |
+| 다음 결과 지연 | 요청은 들어갔는데 결과가 늦는 상황. 기계가 잠기고 [결과 확인]으로 받음 |
+| 다음 확정 실패 | 당첨 후 소유권 확정 실패 → 유리창 위 [다시 시도] |
+| 전부 초기화 | 기록 삭제 |
+
+개발자 모드는 모든 응답이 0.7초 늦게 옵니다.
 
 ## 펭귄 DNA
 
@@ -53,12 +68,16 @@ src/lib/dna/             ← DNA → 특성 (Solidity 이식 대상, 정수 연�
 src/lib/gacha/           ← 뽑기 로직 (화면과 분리, React 의존 없음)
   types.ts               타입 (PullOutcome, OwnedPenguin, GachaState)
   config.ts              확률 설정 (일반 / 개발자 모드)
-  engine.ts              순수 판정 함수: resolvePull(성공 시 DNA 생성), applyOutcome, 천장
-  storage.ts             localStorage 저장/불러오기 (키 nft-claw:v2)
-  service.ts             GachaService 인터페이스 + LocalGachaService  ← 민팅 연결 지점
+  engine.ts              순수 판정 함수: resolvePull, applyOutcome, 천장  ← 컨트랙트 콜백과 같은 규칙
+  reveal.ts              공개 대기(스포일러 방지)·소유권 확정 표시
+  storage.ts             localStorage 저장/불러오기·검사(sanitizeState)·탭 동기화 (키 nft-claw:v2)
+  errors.ts              GachaError (rejected / network / timeout / unknown)
+  service.ts             GachaService 인터페이스 + LocalGachaService  ← 체인 연결 지점
+  *.test.ts              vitest
 src/components/
-  Game.tsx               화면 조립, 서비스 호출
-  ClawMachine.tsx        집게 기계 애니메이션·조작
+  Game.tsx               화면 조립, 서비스 호출, 확정·재시도·결과 확인 흐름
+  ClawMachine.tsx        집게 기계 애니메이션·조작 (응답을 기다리는 동안 집게가 흔들림)
+  ClaimStatus.tsx        소유권 확정 패널, 요청 실패·결과 지연 알림
   PrizeReveal.tsx        카드 뒤집기 + 등급별 연출, 상세 카드 보기
   NftCard.tsx            NFT 카드 (상세 / 썸네일 / 뒷면)
   PenguinArt.tsx         펭귄 SVG 파츠 조합
@@ -66,16 +85,106 @@ src/components/
   Panels.tsx             확률표, 천장 카운터
 ```
 
-## 다음 단계: Hardhat + Sepolia ERC-721
+## 온체인 구조 (Sepolia + Chainlink VRF v2.5)
 
-화면은 `GachaService` 인터페이스만 호출합니다. 민팅을 붙일 때는:
+> 아직 컨트랙트 코드는 없습니다. 이 절은 구조를 정해 두는 문서이고, 코드는 이 구조를 확인한 뒤에 씁니다.
 
-1. `service.ts`에 같은 인터페이스로 `MintingGachaService`를 만들고
-   `claimPrize(owned)`에서 컨트랙트 `mint(to, dna, grade)`를 호출한 뒤 `tokenId`, `txHash`를 채워 돌려줍니다.
-   (`OwnedPenguin`에 두 필드 자리가 이미 있고, 카드에 "민팅 대기" 대신 토큰 번호가 표시됩니다.)
-2. `Game.tsx`의 `localGachaService` import만 바꿉니다.
-3. 판정을 체인/서버로 옮기려면 `engine.ts`의 `resolvePull`을 대체하세요 (현재는 브라우저 `Math.random`이라 조작 가능).
-4. DNA → 특성: `decode.ts` 상단 주석에 Solidity `geneAt` / `pick` 예시가 있습니다.
-   `traits.ts`의 weight 표를 `uint8[3]` 상수 배열로 옮기면 `decodeDnaIndexes`와 같은 결과가 나옵니다.
-   (DNA는 16자리라 JS에선 문자열, Solidity에선 `uint256 % 10**16`)
-5. 메타데이터 `attributes`는 `decodeDna(dna, grade)` 결과(부위 이름, 특성 이름, 희귀도)를 그대로 쓰면 됩니다.
+### 원칙
+
+1. **판정은 전부 컨트랙트 안에서.** 집게 성공, 등급, DNA, 천장 모두 VRF 콜백이 정합니다.
+   브라우저는 `play()`를 부르고 결과 이벤트를 받아 보여주기만 합니다.
+   **등급이나 DNA를 인자로 받는 `mint`는 만들지 않습니다.** 그런 함수가 있으면 누구나 `mint(me, 아무 DNA, 전설)`을 부를 수 있습니다.
+2. **요청과 판정은 다른 트랜잭션.** `play()` 시점에는 난수가 존재하지 않습니다.
+3. **콜백에서 판정·천장·민팅을 한 번에.** "결과를 보고 가져갈지 고르는" 단계가 없습니다.
+
+### 흐름
+
+```
+플레이어          PenguinClaw 컨트랙트                       VRF Coordinator (v2.5)
+   │  play()  ─────▶ 요청 중인 판 있으면 revert
+   │                 requestRandomWords(numWords=3) ───────▶ 요청 기록
+   │                 inFlightRequest[player] = requestId
+   │  ◀── PlayRequested(player, requestId)
+   │
+   │        (requestConfirmations 블록 이후, 코디네이터가 보내는 별도 트랜잭션)
+   │                 fulfillRandomWords(requestId, words) ◀── 증명이 붙은 난수
+   │                   words[0] → 집게 성공 (천장이면 무조건 성공)
+   │                   words[1] → 등급 (천장이면 레어 이상에서만)
+   │                   words[2] → DNA = words[2] % 10**16
+   │                   천장 카운터·판 수 갱신, 성공이면 _mint(player, tokenId)
+   │                   inFlightRequest[player] = 0
+   │  ◀── PlayResolved(player, requestId, win, grade, dna, tokenId, pity)
+```
+
+판정 규칙은 `engine.ts`와 같습니다 (테스트로 고정된 그 규칙).
+정수로만 계산합니다:
+
+| 항목 | 컨트랙트 상수 | 계산 |
+| --- | --- | --- |
+| 집게 성공 30% | `CATCH_BPS = 3000` | `words[0] % 10_000 < 3000` |
+| 등급 89.9 / 10 / 0.1% | `COMMON = 89_900`, `RARE = 10_000`, `LEGEND = 100` (합 100,000) | `x = words[1] % 100_000` → `x < 89_900` 일반, `< 99_900` 레어, 나머지 전설 |
+| 천장 200판 | `PITY_LIMIT = 200` | `pityOf[player] + 1 >= 200`이면 성공 확정, `words[1] % 10_100 < 10_000` 레어 / 나머지 전설 |
+| DNA | | `words[2] % 10**16` (특성은 저장하지 않고 `decode.ts`와 같은 `geneAt`/`pick`으로 보기 함수에서 계산) |
+
+확률·천장은 `constant`라서 요청과 콜백 사이에 바뀔 수 없습니다.
+
+### 컨트랙트 인터페이스 (초안)
+
+```solidity
+contract PenguinClaw is ERC721, VRFConsumerBaseV2Plus {
+    event PlayRequested(address indexed player, uint256 indexed requestId);
+    event PlayResolved(
+        address indexed player, uint256 indexed requestId,
+        bool win, uint8 grade, uint64 dna, uint256 tokenId, bool pity
+    );
+
+    mapping(address => uint256) public inFlightRequest; // 0이면 없음
+    mapping(address => uint16)  public pityOf;
+    mapping(address => uint32)  public playsOf;
+    mapping(uint256 => uint64)  public dnaOf;           // tokenId → DNA
+    mapping(uint256 => uint8)   public gradeOf;         // tokenId → 0 일반 / 1 레어 / 2 전설
+
+    function play() external returns (uint256 requestId);
+    function fulfillRandomWords(uint256 requestId, uint256[] calldata randomWords) internal override;
+    function traitsOf(uint256 tokenId) external view returns (uint8[8] memory); // decodeDnaIndexes와 같은 결과
+}
+```
+
+`play()`는 돈을 받지 않습니다 (무료). VRF 비용은 운영자의 구독(테스트 LINK)이 냅니다.
+
+### "결과를 보고 되돌리는" 공격이 안 통하는 이유
+
+| 공격 | 이 구조에서 | 막는 장치 |
+| --- | --- | --- |
+| **같은 트랜잭션에서 결과 확인 후 revert.** 공격 컨트랙트가 `play()`를 부르고 결과가 나쁘면 되돌림 | `play()` 트랜잭션 안에는 결과가 없습니다. 난수는 몇 블록 뒤 코디네이터가 보내는 다른 트랜잭션에서 처음 생깁니다. 되돌릴 대상이 없습니다 | 요청·판정 분리 (VRF) |
+| **결과 예측.** `prevrandao`·블록 해시·타임스탬프로 미리 계산 | 그런 값을 쓰지 않습니다. VRF 난수는 증명과 함께 오고, 노드가 값을 고를 수 없습니다 | VRF 증명 검증 (코디네이터) |
+| **콜백 안에서 되돌리기.** 받는 쪽이 컨트랙트면 `_safeMint`가 부르는 `onERC721Received`에서 나쁜 결과일 때 revert. VRF는 실패한 콜백을 다시 부르지 않으므로, 결과를 버리고 새로 뽑는 셈 | 콜백에서 외부 호출을 하지 않습니다. **`_safeMint`가 아니라 `_mint`** 를 씁니다. 반복문 없음, 고정 가스 | 콜백은 절대 revert하지 않게 (Chainlink 권고) |
+| **콜백 트랜잭션을 멤풀에서 보고 끼어들기.** 난수가 담긴 콜백 트랜잭션은 블록에 들어가기 전에 보입니다 | 요청 뒤에는 결과를 바꿀 행동이 없습니다. 취소·환불 함수가 없고, 판이 진행 중이면 `play()`도 revert합니다 (주소당 요청 하나) | 요청 후 입력 받지 않기 |
+| **좋은 결과만 골라 가져가기** (2단계 claim 방식의 약점) | 콜백이 천장·판 수 갱신과 민팅을 한 번에 합니다. 가져가지 않을 선택지가 없습니다 | 콜백에서 상태 전부 반영 |
+| **운영자가 중간에 확률 변경** | 확률·천장이 `constant` | 상수 |
+| **체인 재편성(reorg)으로 요청을 다시 쓰기** | `requestConfirmations` 블록이 지난 뒤에 응답합니다 | 네트워크 최소값 이상으로 설정 |
+
+`prevrandao`를 쓰지 않는 이유는 `src/lib/dna/generate.ts` 주석에도 남겨 두었습니다.
+
+### VRF로 해결되지 않는 것 (남은 위험)
+
+- **여러 지갑으로 무료 뽑기 반복(시빌).** 공정성 문제는 아니지만, VRF 요청마다 운영자 구독의 LINK가 듭니다. 주소별 쿨다운과 하루 한도, 구독 잔액 알림, `pause()`가 필요합니다.
+- **콜백이 가스 부족으로 실패하면 그 주소의 판이 멈춥니다** (`inFlightRequest`가 안 풀림). 콜백 가스를 측정해 여유 있게 `callbackGasLimit`을 잡습니다. 그래도 멈추면 운영자만 쓸 수 있는 해제 함수로 그 판을 "실패"로 정리합니다. 다시 요청하는 방식은 결과를 고르게 되므로 쓰지 않습니다.
+- **기다림.** Sepolia 블록은 약 12초이고, 확인 블록 수만큼 기다린 뒤 응답이 옵니다. 그래서 30초~1분 정도는 집게가 흔들리며 기다리고, 그보다 늦으면 timeout → [결과 확인]으로 넘어갑니다 (이미 구현됨).
+- **거래 기능 없음.** 앱에 마켓 연결을 만들지 않는 것과 별개로, 토큰 전송 자체를 막을지(소울바운드)는 컨트랙트에서 정해야 합니다.
+
+### 프론트 연결
+
+화면은 `GachaService`만 부릅니다 (`src/lib/gacha/service.ts` 상단 주석에 메서드별 체인 동작이 정리돼 있습니다).
+`ChainGachaService`를 같은 인터페이스로 만들고 `Game.tsx`의 `createService`만 바꾸면 됩니다.
+
+| 상황 | 서비스가 던지는 것 | 화면 |
+| --- | --- | --- |
+| 지갑 서명 거절 | `GachaError("rejected")` | 빈 집게 복귀 + "판 수·천장 그대로" 알림 |
+| RPC 실패 (전송 전) | `GachaError("network")` | 위와 같음 |
+| `play()`는 들어갔는데 응답 대기 초과 | `GachaError("timeout", { requestId })` | 기계 잠금 + [결과 확인] → `resumePull()` |
+| 새로고침 | — | 불러올 때 `resumePull()`로 이어 받기, 확정 안 된 당첨은 자동 확정 |
+| `ownerOf` 확인 실패 | `claimPrize`가 던짐 | 유리창 위 [다시 시도] |
+
+- 메타데이터 `attributes`는 `decodeDna(dna, grade)` 결과(부위 이름, 특성 이름, 희귀도)를 그대로 씁니다.
+- DNA → 특성의 Solidity 예시(`geneAt`, `pick`)는 `decode.ts` 상단 주석에 있습니다. `traits.ts` 가중치 표를 상수 배열로 옮기면 `decodeDnaIndexes`와 같은 결과가 나옵니다.

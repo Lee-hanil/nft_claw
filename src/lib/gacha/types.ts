@@ -1,6 +1,6 @@
 export type Rarity = "common" | "rare" | "legendary";
 
-/** 집게가 실패한 지점 */
+/** 집게가 실패한 지점 (연출용. 컨트랙트는 성공·실패만 판정하고, 지점은 화면이 requestId로 정한다) */
 export type FailStage = "slip" | "lift" | "carry";
 
 export interface PullOutcomeMiss {
@@ -20,15 +20,17 @@ export interface PullOutcomeWin {
 
 export type PullOutcome = PullOutcomeMiss | PullOutcomeWin;
 
-/** 컬렉션에 저장되는 펭귄 1마리 (= 나중에 민팅될 토큰 1개) */
+/** 컬렉션에 저장되는 펭귄 1마리 (= 토큰 1개) */
 export interface OwnedPenguin {
+  /** 로컬: 1부터 매기는 번호 / 체인: tokenId와 같은 값 */
   serial: number;
   dna: string;
   rarity: Rarity;
   obtainedAt: number;
   pity: boolean;
-  /** 민팅 연동 시 채워질 자리 */
+  /** 체인: PlayResolved 이벤트의 tokenId (claimPrize에서 ownerOf 확인 후 채움) */
   tokenId?: string;
+  /** 체인: 민팅이 일어난 VRF 콜백 트랜잭션 */
   txHash?: string;
 }
 

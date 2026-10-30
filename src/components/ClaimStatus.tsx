@@ -57,13 +57,45 @@ export function ClaimStatus({ serial, claim, onRetry }: Props) {
   );
 }
 
-/** 뽑기 요청 자체가 실패했을 때: 판정 전이므로 잃은 것은 없다 */
-export function PullErrorNotice({ error, onDismiss }: { error: GachaError; onDismiss: () => void }) {
+interface NoticeProps {
+  error: GachaError;
+  /** timeout일 때: 결과 다시 확인 */
+  onResume?: () => void;
+  resuming?: boolean;
+  onDismiss: () => void;
+}
+
+/**
+ * 뽑기 요청이 실패했을 때.
+ * timeout이면 요청은 들어갔고 결과만 늦는 것이라 "다시 뽑기"가 아니라 "결과 확인"을 권한다.
+ */
+export function PullErrorNotice({ error, onResume, resuming, onDismiss }: NoticeProps) {
+  const waiting = error.code === "timeout" && onResume;
   return (
     <div role="alert" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 bg-cream px-5 py-4 text-ink-dark">
       <p className="min-w-0 flex-1 basis-[280px] text-[16px] font-bold leading-snug">
-        뽑기 요청이 전달되지 않았어요. {REASON[error.code]} 판 수와 천장은 그대로이니 다시 내려 보세요.
+        {waiting
+          ? "요청은 접수됐는데 결과가 늦어지고 있어요. 결과는 사라지지 않으니 잠시 후 확인해 주세요."
+          : `뽑기 요청이 전달되지 않았어요. ${REASON[error.code]} 판 수와 천장은 그대로이니 다시 내려 보세요.`}
       </p>
+      {waiting ? (
+        <button type="button" onClick={onResume} disabled={resuming} className="arcade-btn arcade-btn-retry">
+          {resuming ? "확인 중…" : "결과 확인"}
+        </button>
+      ) : (
+        <button type="button" onClick={onDismiss} className="dev-btn min-h-11">
+          닫기
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** 결과를 다시 받아 온 판이 실패였을 때 */
+export function InfoNotice({ text, onDismiss }: { text: string; onDismiss: () => void }) {
+  return (
+    <div role="status" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 bg-cream px-5 py-4 text-ink-dark">
+      <p className="min-w-0 flex-1 basis-[280px] text-[16px] font-bold leading-snug">{text}</p>
       <button type="button" onClick={onDismiss} className="dev-btn min-h-11">
         닫기
       </button>

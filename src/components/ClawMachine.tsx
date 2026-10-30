@@ -96,9 +96,10 @@ const MISS_TEXT = {
   lift: "들다가 툭…",
   carry: "거의 다 왔는데!",
   error: "요청 실패",
+  timeout: "결과 대기 중",
 } as const;
 
-type Settled = { ok: true; outcome: PullOutcome } | { ok: false };
+type Settled = { ok: true; outcome: PullOutcome } | { ok: false; timeout: boolean };
 
 interface Props {
   locked: boolean;
@@ -178,7 +179,7 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, overlay }: 
     // 체인이라면 여기서 트랜잭션을 보낸다. 집게가 내려가는 시간이 응답 지연을 가려 준다
     const settled: Promise<Settled> = onGrab().then(
       (outcome) => ({ ok: true, outcome }),
-      () => ({ ok: false }),
+      (e: { code?: string }) => ({ ok: false, timeout: e?.code === "timeout" }),
     );
 
     // 집게 바로 아래 펭귄 중 가장 위에 쌓인 것, 없으면 가장 가까운 것
@@ -207,7 +208,7 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, overlay }: 
       // 판정이 안 됐으니 아무 일도 없던 것처럼 집게를 연다 (판 수·천장 그대로)
       s.open = 0.6;
       render();
-      say(MISS_TEXT.error);
+      say(res.timeout ? MISS_TEXT.timeout : MISS_TEXT.error);
       const pulledX = target.x;
       await Promise.all([
         tween(500, (t) => {

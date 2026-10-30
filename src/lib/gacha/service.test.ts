@@ -62,6 +62,31 @@ describe("LocalGachaService", () => {
     expect(loadState()).toMatchObject({ totalPulls: 1, pityCount: 1 });
   });
 
+  it("결과 대기 초과(timeout)면 판정 전이고, resumePull에서 판정된다", async () => {
+    const svc = createLocalGachaService(NORMAL_RATES, { rng: alwaysWin });
+    svc.dev!.failNext("timeout");
+    const err = await svc.pull().catch((e) => e);
+    expect(err).toMatchObject({ code: "timeout", requestId: expect.any(String) });
+    // 응답 전: 아직 아무것도 기록되지 않았다
+    expect(loadState().totalPulls).toBe(0);
+
+    const res = await svc.resumePull();
+    expect(res?.owned?.serial).toBe(1);
+    expect(nextPending(loadState())).toMatchObject({ claimed: false });
+    // 다시 부르면 기다리는 요청이 없다
+    expect(await svc.resumePull()).toBeNull();
+  });
+
+  it("결과를 기다리는 요청이 있으면 새로 뽑을 수 없다 (주소당 요청 하나)", async () => {
+    const svc = createLocalGachaService(NORMAL_RATES, { rng: alwaysMiss });
+    svc.dev!.failNext("timeout");
+    await svc.pull().catch(() => {});
+    await expect(svc.pull()).rejects.toMatchObject({ code: "unknown" });
+    await svc.resumePull();
+    await expect(svc.pull()).resolves.toMatchObject({ outcome: { kind: "miss" } });
+    expect(loadState().totalPulls).toBe(2);
+  });
+
   it("없는 펭귄을 확정하려 하면 GachaError", async () => {
     const svc = createLocalGachaService(NORMAL_RATES);
     await expect(svc.claimPrize(99)).rejects.toMatchObject({ code: "unknown" });

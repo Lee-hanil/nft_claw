@@ -1,8 +1,26 @@
 /**
  * 뽑기 결과 처리 계층. 화면은 이 인터페이스만 호출한다.
- * 모든 호출은 비동기이고, 실패하면 GachaError를 던진다 (화면이 code를 보고 재시도 UI를 띄운다).
+ * 모든 호출은 비동기이고, 실패하면 GachaError를 던진다 (화면이 code를 보고 재시도 방법을 고른다).
  *
- * 지금은 LocalGachaService(localStorage)만 있다.
+ * 지금은 LocalGachaService(localStorage, 브라우저에서 판정)만 있다. 개발·연출 확인용이다.
+ *
+ * ── 체인 연동 (Sepolia + Chainlink VRF v2.5) ─────────────────────────────
+ * 판정(집게 성공·등급·DNA·천장)은 전부 컨트랙트의 VRF 콜백 안에서 한다.
+ * 브라우저는 play()를 부르고 결과 이벤트를 받아 보여주기만 한다. 등급·DNA를 인자로 받는 mint는 만들지 않는다.
+ * 자세한 구조와 공격 대응은 README "온체인 구조" 참고.
+ *
+ * ChainGachaService가 각 메서드에서 할 일:
+ * - load         pityOf / playsOf(player) 읽기 + PlayResolved(player) 로그로 컬렉션 구성.
+ *                공개 대기(pendingReveal)는 화면 연출용이라 localStorage에 (chainId, 주소)별로 둔다
+ * - pull         play() 전송 → 영수증의 PlayRequested에서 requestId → PlayResolved(requestId) 대기.
+ *                서명 거절 = rejected, 전송 실패 = network, 응답 대기 초과 = timeout(requestId 포함)
+ * - resumePull   inFlightRequest(player)가 있으면 그 결과를 다시 기다린다 (새로고침·timeout 뒤)
+ * - claimPrize   민팅은 콜백에서 이미 끝났다. PlayResolved의 tokenId로 ownerOf를 확인하고
+ *                tokenId·txHash를 채운다 (RPC 실패 시 화면이 재시도)
+ * - reveal       체인과 무관. localStorage의 공개 대기에서만 뺀다
+ * - subscribe    PlayResolved(player) 구독 + 지갑 계정·체인 변경
+ * - rates        컨트랙트 상수와 같은 값 (화면 표시용)
+ * - reset, dev   없음 (체인 기록은 지울 수 없다)
  */
 import { applyOutcome, isPityPull, resolvePull, type Rng } from "./engine";
 import { GachaError } from "./errors";
@@ -19,8 +37,13 @@ export interface PullResult {
 export interface GachaService {
   readonly rates: Rates;
   load(): Promise<GachaState>;
-  /** 내리기를 누른 순간 호출. 결과를 판정하고 저장한다. 당첨이면 공개 대기(claimed: false)에 넣는다 */
+  /**
+   * 내리기를 누른 순간 호출. 결과가 정해질 때까지 기다린다. 당첨이면 공개 대기(claimed: false)에 넣는다.
+   * 결과를 기다리는 요청이 이미 있으면 GachaError("unknown") (컨트랙트도 한 주소에 요청 하나만 허용)
+   */
   pull(): Promise<PullResult>;
+  /** 결과를 못 받은 요청(timeout·새로고침)이 있으면 그 결과를 다시 기다린다. 없으면 null */
+  resumePull(): Promise<PullResult | null>;
   /** 당첨 인형을 소유권으로 확정한다. 성공하면 공개 대기의 claimed가 true가 된다 */
   claimPrize(serial: number): Promise<GachaState>;
   /** 카드가 뒤집혀 공개된 순간 호출: 공개 대기에서 뺀다 */
@@ -33,10 +56,15 @@ export interface GachaService {
   /** 개발자 모드 전용 */
   dev?: {
     setPity(count: number): GachaState;
-    /** 다음 호출 한 번을 실패시킨다 (재시도 UI 확인용) */
-    failNext(op: "pull" | "claim"): void;
+    /**
+     * 다음 호출 한 번을 실패시킨다 (재시도 UI 확인용).
+     * timeout: 요청은 들어갔지만 응답을 못 받은 상황. resumePull을 부를 때 판정된다
+     */
+    failNext(op: DevFailure): void;
   };
 }
+
+export type DevFailure = "pull" | "timeout" | "claim";
 
 interface LocalOptions {
   rng?: Rng;
@@ -52,10 +80,32 @@ const delay = (ms: number) => (ms > 0 ? new Promise((r) => setTimeout(r, ms)) : 
  * 화면이 들고 있던 상태를 그대로 덮어쓰지 않으므로, 탭이 여러 개여도 펭귄이 사라지지 않는다.
  */
 export function createLocalGachaService(rates: Rates, { rng = Math.random, now = Date.now, latencyMs = 0 }: LocalOptions = {}): GachaService {
-  const failing = new Set<"pull" | "claim">();
+  const failing = new Set<DevFailure>();
   const fail = (op: "pull" | "claim") => {
     if (!failing.delete(op)) return;
     throw new GachaError("network", op === "pull" ? "개발자 모드: 뽑기 요청 실패" : "개발자 모드: 소유권 확정 실패");
+  };
+  // 체인의 "VRF 응답을 기다리는 요청" 흉내. 판정은 응답이 올 때(resumePull) 한다
+  let awaiting: string | null = null;
+  let requestSeq = 0;
+
+  /** 체인에서는 VRF 콜백이 하는 일: 판정 → 상태 반영 → 저장 */
+  const settle = (): PullResult => {
+    const state = loadState();
+    const outcome = resolvePull(state, rates, rng);
+    const next = applyOutcome(state, outcome, now());
+    // 결과는 바로 저장하되, 화면에는 소유권 확정 + 카드 공개 전까지 숨긴다
+    if (next.owned) {
+      next.state = {
+        ...next.state,
+        pendingReveal: [
+          ...state.pendingReveal,
+          { serial: next.owned.serial, pityBefore: state.pityCount, pullsBefore: state.totalPulls, claimed: false },
+        ],
+      };
+    }
+    saveState(next.state);
+    return { outcome, ...next };
   };
 
   return {
@@ -67,22 +117,20 @@ export function createLocalGachaService(rates: Rates, { rng = Math.random, now =
 
     async pull() {
       await delay(latencyMs);
+      if (awaiting) throw new GachaError("unknown", "결과를 기다리는 요청이 있습니다");
       fail("pull");
-      const state = loadState();
-      const outcome = resolvePull(state, rates, rng);
-      const next = applyOutcome(state, outcome, now());
-      // 결과는 바로 저장하되, 화면에는 소유권 확정 + 카드 공개 전까지 숨긴다
-      if (next.owned) {
-        next.state = {
-          ...next.state,
-          pendingReveal: [
-            ...state.pendingReveal,
-            { serial: next.owned.serial, pityBefore: state.pityCount, pullsBefore: state.totalPulls, claimed: false },
-          ],
-        };
+      if (failing.delete("timeout")) {
+        awaiting = `local-${++requestSeq}`;
+        throw new GachaError("timeout", "개발자 모드: 응답 대기 초과", { requestId: awaiting });
       }
-      saveState(next.state);
-      return { outcome, ...next };
+      return settle();
+    },
+
+    async resumePull() {
+      await delay(latencyMs);
+      if (!awaiting) return null;
+      awaiting = null;
+      return settle();
     },
 
     async claimPrize(serial) {
@@ -108,6 +156,7 @@ export function createLocalGachaService(rates: Rates, { rng = Math.random, now =
     subscribe: subscribeState,
 
     async reset() {
+      awaiting = null;
       const s = emptyState();
       saveState(s);
       return s;

@@ -4,9 +4,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { getRates } from "@/lib/gacha/config";
 import { type GachaError, toGachaError } from "@/lib/gacha/errors";
 import { nextPending, visibleState } from "@/lib/gacha/reveal";
-import { createLocalGachaService, type GachaService } from "@/lib/gacha/service";
+import { createLocalGachaService, type GachaService, type PullResult } from "@/lib/gacha/service";
 import type { GachaState, OwnedPenguin } from "@/lib/gacha/types";
-import { ClaimStatus, type ClaimView, PullErrorNotice } from "./ClaimStatus";
+import { ClaimStatus, type ClaimView, InfoNotice, PullErrorNotice } from "./ClaimStatus";
 import { ClawMachine } from "./ClawMachine";
 import { Collection } from "./Collection";
 import { NftCardThumb } from "./NftCard";
@@ -36,6 +36,8 @@ export function Game() {
   const [inFlight, setInFlight] = useState<number | null>(null);
   const [claim, setClaim] = useState<Claim | null>(null);
   const [pullError, setPullError] = useState<GachaError | null>(null);
+  const [resuming, setResuming] = useState(false);
+  const [info, setInfo] = useState("");
   // 뒤집혀 공개된 뒤 아직 닫지 않은 카드
   const [shown, setShown] = useState<OwnedPenguin | null>(null);
   // 공개 후 컬렉션에 새로 들어온 펭귄: NEW 표시 / 튀어나오는 애니메이션 대기
@@ -62,6 +64,30 @@ export function Game() {
     [service, setState],
   );
 
+  // 늦게 도착한 결과 반영: 당첨이면 바로 소유권 확정으로 이어진다
+  const applyResumed = useCallback(
+    (res: PullResult | null) => {
+      setPullError(null);
+      if (!res) return;
+      setState(res.state);
+      if (res.owned) runClaim(res.owned.serial);
+      else setInfo("기다리던 판의 결과가 도착했어요. 아쉽게도 놓쳤습니다.");
+    },
+    [runClaim, setState],
+  );
+
+  // timeout 뒤 [결과 확인]
+  const resume = useCallback(async () => {
+    setResuming(true);
+    try {
+      applyResumed(await service.resumePull());
+    } catch (e) {
+      setPullError(toGachaError(e));
+    } finally {
+      setResuming(false);
+    }
+  }, [applyResumed, service]);
+
   const onLoaded = useCallback(
     (s: GachaState) => {
       setLoadError(null);
@@ -69,8 +95,10 @@ export function Game() {
       // 새로고침 등으로 확정이 끊긴 당첨이 있으면 이어서 확정
       const p = nextPending(s);
       if (p && !p.claimed) runClaim(p.owned.serial);
+      // 결과를 못 받고 끝난 요청이 있으면 이어서 기다린다 (체인: inFlightRequest)
+      else service.resumePull().then(applyResumed, (e) => setPullError(toGachaError(e)));
     },
-    [runClaim, setState],
+    [applyResumed, runClaim, service, setState],
   );
   const load = useCallback(() => {
     service.load().then(onLoaded, (e) => setLoadError(toGachaError(e)));
@@ -82,6 +110,7 @@ export function Game() {
 
   const onGrab = useCallback(async () => {
     setPullError(null);
+    setInfo("");
     try {
       const res = await service.pull();
       if (res.owned) setInFlight(res.owned.serial);
@@ -117,6 +146,7 @@ export function Game() {
     setClaim(null);
     setShown(null);
     setPullError(null);
+    setInfo("");
     setFresh(new Set());
     setToPop(new Set());
   }, [service, setState]);
@@ -185,18 +215,23 @@ export function Game() {
           </header>
           <div className="mt-3 sm:mt-5">
             <ClawMachine
-              locked={overlayOpen || !!pending}
+              // 결과를 기다리는 요청이 있으면 새로 뽑지 않는다 (컨트랙트도 주소당 요청 하나)
+              locked={overlayOpen || !!pending || pullError?.code === "timeout"}
               pityNext={service.willHitPity(state)}
               onGrab={onGrab}
               onDelivered={onDelivered}
               overlay={unclaimed !== null && <ClaimStatus serial={unclaimed} claim={claimView} onRetry={() => runClaim(unclaimed)} />}
             />
           </div>
-          {pullError && (
+          {pullError ? (
             <div className="mt-3">
-              <PullErrorNotice error={pullError} onDismiss={() => setPullError(null)} />
+              <PullErrorNotice error={pullError} onResume={resume} resuming={resuming} onDismiss={() => setPullError(null)} />
             </div>
-          )}
+          ) : info ? (
+            <div className="mt-3">
+              <InfoNotice text={info} onDismiss={() => setInfo("")} />
+            </div>
+          ) : null}
         </div>
 
         {/* 사이드 */}
@@ -254,6 +289,16 @@ export function Game() {
                   }}
                 >
                   다음 뽑기 실패
+                </button>
+                <button
+                  type="button"
+                  className="dev-btn"
+                  onClick={() => {
+                    service.dev!.failNext("timeout");
+                    setDevNote("다음 뽑기는 결과가 늦게 옵니다 (결과 확인으로 받기).");
+                  }}
+                >
+                  다음 결과 지연
                 </button>
                 <button
                   type="button"
