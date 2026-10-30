@@ -1,10 +1,12 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { getRates } from "@/lib/gacha/config";
+import { type GachaError, toGachaError } from "@/lib/gacha/errors";
 import { nextPending, visibleState } from "@/lib/gacha/reveal";
-import { localGachaService as service } from "@/lib/gacha/service";
+import { createLocalGachaService, type GachaService } from "@/lib/gacha/service";
 import type { GachaState, OwnedPenguin } from "@/lib/gacha/types";
+import { ClaimStatus, type ClaimView, PullErrorNotice } from "./ClaimStatus";
 import { ClawMachine } from "./ClawMachine";
 import { Collection } from "./Collection";
 import { NftCardThumb } from "./NftCard";
@@ -13,55 +15,138 @@ import { PrizeReveal } from "./PrizeReveal";
 
 const BULBS = 22;
 
+function createService(): { debug: boolean; service: GachaService } {
+  const debug = new URLSearchParams(location.search).get("debug") === "1";
+  // 개발자 모드는 체인처럼 응답을 조금 늦춰 대기·재시도 화면을 볼 수 있게 한다
+  return { debug, service: createLocalGachaService(getRates(debug), { latencyMs: debug ? 700 : 0 }) };
+}
+
+/** 진행 중인 소유권 확정 (serial별) */
+type Claim = { serial: number } & ClaimView;
+
 export function Game() {
   // 이 컴포넌트는 브라우저에서만 렌더된다 (ClientGame 참고)
-  const [state, setStateRaw] = useState<GachaState>(() => service.load());
-  const [debug] = useState(() => new URLSearchParams(location.search).get("debug") === "1");
+  const [{ debug, service }] = useState(createService);
+  const rates = service.rates;
+  const [state, setStateRaw] = useState<GachaState | null>(null);
+  const [loadError, setLoadError] = useState<GachaError | null>(null);
   // 컬렉션에서 다시 보는 카드
   const [replay, setReplay] = useState<OwnedPenguin | null>(null);
-  // 집게가 출구까지 옮기는 중인 당첨 펭귄 (이 동안은 카드를 띄우지 않는다)
+  // 집게가 출구까지 옮기는 중인 당첨 펭귄 (이 동안은 확정 패널을 띄우지 않는다)
   const [inFlight, setInFlight] = useState<number | null>(null);
+  const [claim, setClaim] = useState<Claim | null>(null);
+  const [pullError, setPullError] = useState<GachaError | null>(null);
   // 뒤집혀 공개된 뒤 아직 닫지 않은 카드
   const [shown, setShown] = useState<OwnedPenguin | null>(null);
   // 공개 후 컬렉션에 새로 들어온 펭귄: NEW 표시 / 튀어나오는 애니메이션 대기
   const [fresh, setFresh] = useState<Set<number>>(() => new Set());
   const [toPop, setToPop] = useState<Set<number>>(() => new Set());
-  const stateRef = useRef(state);
+  const [devNote, setDevNote] = useState("");
+  const stateRef = useRef<GachaState | null>(null);
   const setState = useCallback((s: GachaState) => {
     stateRef.current = s;
     setStateRaw(s);
   }, []);
-  const rates = getRates(debug);
 
-  // 화면에는 공개된 것만 (천장·총 판 수도 공개 전 값)
-  const view = visibleState(state);
-  const pendingNow = nextPending(state);
-  const live = shown ?? (pendingNow && pendingNow.serial !== inFlight ? pendingNow : null);
-  const overlayOpen = !!(replay || live);
+  // 소유권 확정. 실패해도 당첨은 저장돼 있으므로 같은 serial로 다시 부르면 된다
+  const runClaim = useCallback(
+    async (serial: number) => {
+      setClaim({ serial, status: "running" });
+      try {
+        setState(await service.claimPrize(serial));
+        setClaim(null);
+      } catch (e) {
+        setClaim({ serial, status: "failed", error: toGachaError(e) });
+      }
+    },
+    [service, setState],
+  );
 
-  const onGrab = useCallback(() => {
-    const res = service.pull(stateRef.current, rates);
-    if (res.owned) setInFlight(res.owned.serial);
-    setState(res.state);
-    return res.outcome;
-  }, [rates, setState]);
+  const onLoaded = useCallback(
+    (s: GachaState) => {
+      setLoadError(null);
+      setState(s);
+      // 새로고침 등으로 확정이 끊긴 당첨이 있으면 이어서 확정
+      const p = nextPending(s);
+      if (p && !p.claimed) runClaim(p.owned.serial);
+    },
+    [runClaim, setState],
+  );
+  const load = useCallback(() => {
+    service.load().then(onLoaded, (e) => setLoadError(toGachaError(e)));
+  }, [onLoaded, service]);
 
-  const onDelivered = useCallback(async () => {
-    const pendingOwned = nextPending(stateRef.current);
-    if (pendingOwned) await service.claimPrize(pendingOwned);
-    setInFlight(null); // → 공개 대기 카드가 뜬다
-  }, []);
+  useEffect(load, [load]);
+  // 다른 탭에서 뽑거나 초기화하면 이 탭 화면도 맞춘다
+  useEffect(() => service.subscribe(setState), [service, setState]);
+
+  const onGrab = useCallback(async () => {
+    setPullError(null);
+    try {
+      const res = await service.pull();
+      if (res.owned) setInFlight(res.owned.serial);
+      setState(res.state);
+      return res.outcome;
+    } catch (e) {
+      const err = toGachaError(e);
+      setPullError(err);
+      throw err;
+    }
+  }, [service, setState]);
+
+  const onDelivered = useCallback(() => {
+    const p = stateRef.current && nextPending(stateRef.current);
+    setInFlight(null);
+    if (p && !p.claimed) runClaim(p.owned.serial); // 확정되면 → 공개 대기 카드가 뜬다
+  }, [runClaim]);
 
   // 카드가 뒤집힌 순간: 공개 대기 해제 → 목록·도감·천장에 반영
   const onRevealed = useCallback(
     (owned: OwnedPenguin) => {
       setShown(owned);
-      setState(service.reveal(stateRef.current, owned.serial));
+      service.reveal(owned.serial).then(setState);
       setFresh((f) => new Set(f).add(owned.serial));
       setToPop((f) => new Set(f).add(owned.serial));
     },
-    [setState],
+    [service, setState],
   );
+
+  const reset = useCallback(async () => {
+    if (!service.reset) return;
+    setState(await service.reset());
+    setClaim(null);
+    setShown(null);
+    setPullError(null);
+    setFresh(new Set());
+    setToPop(new Set());
+  }, [service, setState]);
+  const canReset = !!service.reset;
+
+  if (!state) {
+    return (
+      <div className="grid min-h-dvh place-items-center px-4 text-center">
+        {loadError ? (
+          <div role="alert">
+            <p className="font-display text-[40px] leading-none text-marquee">불러오지 못했어요</p>
+            <button type="button" onClick={load} className="arcade-btn arcade-btn-wide mt-6">
+              다시 시도
+            </button>
+          </div>
+        ) : (
+          <p className="font-display text-[40px] text-marquee">NFT 인형뽑기</p>
+        )}
+      </div>
+    );
+  }
+
+  // 화면에는 공개된 것만 (천장·총 판 수도 공개 전 값)
+  const view = visibleState(state);
+  const pending = nextPending(state);
+  const live = shown ?? (pending?.claimed ? pending.owned : null);
+  const overlayOpen = !!(replay || live);
+  // 확정 안 된 당첨: 집게가 옮기는 중이 아니면 확정 상태를 유리창 위에 띄운다
+  const unclaimed = pending && !pending.claimed && pending.owned.serial !== inFlight ? pending.owned.serial : null;
+  const claimView: ClaimView = claim && claim.serial === unclaimed ? claim : { status: "idle" };
 
   const openCard = (o: OwnedPenguin) => {
     setReplay(o);
@@ -100,12 +185,18 @@ export function Game() {
           </header>
           <div className="mt-3 sm:mt-5">
             <ClawMachine
-              locked={overlayOpen || !!pendingNow}
-              pityNext={service.willHitPity(state, rates)}
+              locked={overlayOpen || !!pending}
+              pityNext={service.willHitPity(state)}
               onGrab={onGrab}
               onDelivered={onDelivered}
+              overlay={unclaimed !== null && <ClaimStatus serial={unclaimed} claim={claimView} onRetry={() => runClaim(unclaimed)} />}
             />
           </div>
+          {pullError && (
+            <div className="mt-3">
+              <PullErrorNotice error={pullError} onDismiss={() => setPullError(null)} />
+            </div>
+          )}
         </div>
 
         {/* 사이드 */}
@@ -144,20 +235,45 @@ export function Game() {
               </p>
             )}
           </section>
-          {debug && (
+          {debug && service.dev && (
             <section aria-labelledby="dev-h" className="bg-pink p-5 text-ink-dark sm:p-6">
               <h2 id="dev-h" className="font-display text-[24px] leading-none">
                 개발자 모드
               </h2>
-              <p className="mt-2 text-[15px]">?debug=1 이 켜져 있어 확률이 올라가 있습니다.</p>
+              <p className="mt-2 text-[15px]">?debug=1 이 켜져 있어 확률이 올라가 있고, 응답이 0.7초 늦게 옵니다.</p>
               <div className="mt-4 flex flex-wrap gap-2">
-                <button type="button" className="dev-btn" onClick={() => setState(service.setPity(state, rates.pityLimit - 1))}>
+                <button type="button" className="dev-btn" onClick={() => setState(service.dev!.setPity(rates.pityLimit - 1))}>
                   천장 직전으로
                 </button>
-                <button type="button" className="dev-btn" onClick={() => setState(service.reset())}>
-                  전부 초기화
+                <button
+                  type="button"
+                  className="dev-btn"
+                  onClick={() => {
+                    service.dev!.failNext("pull");
+                    setDevNote("다음 뽑기 요청이 실패합니다.");
+                  }}
+                >
+                  다음 뽑기 실패
                 </button>
+                <button
+                  type="button"
+                  className="dev-btn"
+                  onClick={() => {
+                    service.dev!.failNext("claim");
+                    setDevNote("다음 소유권 확정이 실패합니다.");
+                  }}
+                >
+                  다음 확정 실패
+                </button>
+                {canReset && (
+                  <button type="button" className="dev-btn" onClick={reset}>
+                    전부 초기화
+                  </button>
+                )}
               </div>
+              <p role="status" className="mt-3 min-h-[1.4em] text-[15px] font-bold">
+                {devNote}
+              </p>
             </section>
           )}
         </aside>
@@ -170,7 +286,7 @@ export function Game() {
         pop={overlayOpen ? undefined : toPop}
         onPopped={popped}
         onOpen={openCard}
-        onReset={() => setState(service.reset())}
+        onReset={canReset ? reset : undefined}
       />
       </div>
 

@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { generateDna } from "@/lib/dna/generate";
 import type { PullOutcome, Rarity } from "@/lib/gacha/types";
 import { PenguinArt } from "./PenguinArt";
@@ -41,6 +41,8 @@ interface Plush {
 
 interface Game {
   clawX: number;
+  /** 결과를 기다리는 동안 집게가 흔들리는 폭 (clawX에 더해서 그린다) */
+  wobble: number;
   clawTop: number;
   open: number; // 0 닫힘 ~ 1 열림
   carry: number | null; // plush key
@@ -61,6 +63,7 @@ const makePlush = (home: number): Plush => ({
 
 const createGame = (): Game => ({
   clawX: 58,
+  wobble: 0,
   clawTop: CLAW_REST,
   open: 1,
   carry: null,
@@ -72,6 +75,7 @@ const snapshot = (s: Game): Game => ({ ...s, plushes: s.plushes.map((p) => ({ ..
 
 const ease = (t: number) => (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2);
 const fall = (t: number) => t * t;
+const linear = (t: number) => t;
 
 function tween(ms: number, fn: (t: number) => void, curve = ease) {
   return new Promise<void>((resolve) => {
@@ -91,18 +95,23 @@ const MISS_TEXT = {
   slip: "미끄러졌다!",
   lift: "들다가 툭…",
   carry: "거의 다 왔는데!",
+  error: "요청 실패",
 } as const;
+
+type Settled = { ok: true; outcome: PullOutcome } | { ok: false };
 
 interface Props {
   locked: boolean;
   pityNext: boolean;
-  /** 집게가 닫히는 순간 호출: 판정은 바깥(서비스)에서 한다 */
-  onGrab: () => PullOutcome;
+  /** 내리기를 누른 순간 호출: 판정은 바깥(서비스)에서 한다. 집게가 내려가는 동안 응답을 기다린다 */
+  onGrab: () => Promise<PullOutcome>;
   /** 당첨 인형이 출구로 떨어진 뒤 호출 */
   onDelivered: () => void;
+  /** 유리창 위에 겹쳐 띄울 내용 (소유권 확정 상태 등) */
+  overlay?: ReactNode;
 }
 
-export function ClawMachine({ locked, pityNext, onGrab, onDelivered }: Props) {
+export function ClawMachine({ locked, pityNext, onGrab, onDelivered, overlay }: Props) {
   // 게임 루프는 가변 객체(g)를 직접 움직이고, 화면은 매 프레임 찍은 스냅샷(view)으로 그린다
   const [initial] = useState(createGame);
   const g = useRef<Game>(initial);
@@ -110,7 +119,7 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered }: Props) {
   const render = useCallback(() => setView(snapshot(g.current)), []);
   const [msg, setMsg] = useState<{ id: number; text: string; tone: "miss" | "win" } | null>(null);
   const msgSeq = useRef(0);
-  const say = useCallback((text: string, tone: "miss" | "win") => setMsg({ id: ++msgSeq.current, text, tone }), []);
+  const say = useCallback((text: string, tone: "miss" | "win" = "miss") => setMsg({ id: ++msgSeq.current, text, tone }), []);
   const held = useRef({ left: false, right: false });
   const lockedRef = useRef(locked);
   useEffect(() => {
@@ -136,6 +145,28 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered }: Props) {
     return () => cancelAnimationFrame(raf);
   }, [render]);
 
+  /** 응답이 바로 오면 그대로, 늦으면 집게를 흔들며 기다린다 */
+  const waitFor = useCallback(
+    async (settled: Promise<Settled>): Promise<Settled> => {
+      const quick = await Promise.race([settled, wait(60).then(() => null)]);
+      if (quick) return quick;
+      const box: { res: Settled | null } = { res: null };
+      settled.then((r) => (box.res = r));
+      say("결과 확인 중…");
+      const s = g.current;
+      while (!box.res) {
+        await tween(420, (t) => {
+          s.wobble = Math.sin(t * Math.PI * 2) * 0.9;
+          render();
+        }, linear);
+      }
+      s.wobble = 0;
+      setMsg(null);
+      return box.res;
+    },
+    [render, say],
+  );
+
   const carriedB = (s: Game) => 100 - (s.clawTop + CLAW_H - 9) - PLUSH_H;
 
   const drop = useCallback(async () => {
@@ -144,6 +175,11 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered }: Props) {
     s.busy = true;
     held.current = { left: false, right: false };
     setMsg(null);
+    // 체인이라면 여기서 트랜잭션을 보낸다. 집게가 내려가는 시간이 응답 지연을 가려 준다
+    const settled: Promise<Settled> = onGrab().then(
+      (outcome) => ({ ok: true, outcome }),
+      () => ({ ok: false }),
+    );
 
     // 집게 바로 아래 펭귄 중 가장 위에 쌓인 것, 없으면 가장 가까운 것
     const visible = s.plushes.filter((p) => !p.hidden);
@@ -166,7 +202,29 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered }: Props) {
       render();
     });
 
-    const outcome = onGrab();
+    const res = await waitFor(settled);
+    if (!res.ok) {
+      // 판정이 안 됐으니 아무 일도 없던 것처럼 집게를 연다 (판 수·천장 그대로)
+      s.open = 0.6;
+      render();
+      say(MISS_TEXT.error);
+      const pulledX = target.x;
+      await Promise.all([
+        tween(500, (t) => {
+          target.x = pulledX + (fromX - pulledX) * t;
+          render();
+        }),
+        tween(900, (t) => {
+          s.clawTop = depth + (CLAW_REST - depth) * t;
+          render();
+        }),
+      ]);
+      s.open = 1;
+      s.busy = false;
+      render();
+      return;
+    }
+    const { outcome } = res;
     // 당첨이면 집힌 펭귄이 뽑힌 DNA의 모습이 된다 (등급 변신은 카드에서 공개)
     if (outcome.kind === "win") target.dna = outcome.dna;
     const restore = async (p: Plush, landX: number) => {
@@ -204,7 +262,7 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered }: Props) {
       render();
       await liftTo(CLAW_REST, 900);
       await restore(target, target.x);
-      say(MISS_TEXT.slip, "miss");
+      say(MISS_TEXT.slip);
     } else {
       s.carry = target.key;
       target.rot = 0;
@@ -213,7 +271,7 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered }: Props) {
         await liftTo(at, 900 * outcome.dropAt);
         s.carry = null;
         s.open = 0.45;
-        say(MISS_TEXT.lift, "miss");
+        say(MISS_TEXT.lift);
         await Promise.all([restore(target, target.x), liftTo(CLAW_REST, 700)]);
       } else {
         await liftTo(CLAW_REST, 900);
@@ -228,7 +286,7 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered }: Props) {
         s.carry = null;
         s.open = 1;
         if (outcome.kind === "miss") {
-          say(MISS_TEXT.carry, "miss");
+          say(MISS_TEXT.carry);
           await restore(target, Math.max(target.x, X_MIN));
         } else {
           s.chute = outcome.rarity;
@@ -257,7 +315,7 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered }: Props) {
     s.open = 1;
     s.busy = false;
     render();
-  }, [onGrab, onDelivered, render, say]);
+  }, [onGrab, onDelivered, render, say, waitFor]);
 
   // 방향 버튼에 포커스가 있을 때 Enter로 한 칸씩
   const nudge = useCallback(
@@ -318,6 +376,7 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered }: Props) {
 
   return (
     <div className="@container flex flex-col">
+      <div className="relative">
       {/* 유리창 */}
       <div className="relative aspect-[100/72] w-full overflow-hidden bg-glass" aria-label="집게 기계 내부" role="img">
         <div className="absolute inset-x-0 top-0 h-[7%] bg-glass-deep" />
@@ -372,7 +431,7 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered }: Props) {
         )}
 
         {/* 집게 */}
-        <div className="absolute top-0 z-40 w-[14%] -translate-x-1/2" style={{ left: `${s.clawX}%`, height: `${s.clawTop + CLAW_H}%` }}>
+        <div className="absolute top-0 z-40 w-[14%] -translate-x-1/2" style={{ left: `${s.clawX + s.wobble}%`, height: `${s.clawTop + CLAW_H}%` }}>
           <div className="absolute left-1/2 top-0 w-[4px] -translate-x-1/2 bg-[#C9D2D6]" style={{ height: `${(s.clawTop / (s.clawTop + CLAW_H)) * 100 + 4}%` }} />
           <svg viewBox="0 0 100 100" className="absolute bottom-0 left-0 w-full" style={{ height: `${(CLAW_H / (s.clawTop + CLAW_H)) * 100}%` }} aria-hidden>
             <rect x="30" y="0" width="40" height="26" fill="#E3E8EA" stroke="#2A3236" strokeWidth="3" />
@@ -409,6 +468,9 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered }: Props) {
             다음 판 레어 확정
           </p>
         )}
+      </div>
+      {/* role="img" 안에 두면 버튼이 접근성 트리에서 사라지므로 유리창 바깥 형제로 겹친다 */}
+      {overlay && <div className="absolute inset-0 z-50 flex items-center justify-center overflow-y-auto bg-glass-deep/85 p-[4%]">{overlay}</div>}
       </div>
 
       {/* 조작판 */}

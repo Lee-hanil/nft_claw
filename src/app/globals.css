@@ -122,6 +122,38 @@ body {
   font-size: 24px;
   line-height: 1;
 }
+.arcade-btn-retry {
+  flex-direction: row;
+  min-height: 48px;
+  padding: 12px 28px;
+  background: var(--color-ink-dark);
+  color: var(--color-cream);
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 20px;
+  line-height: 1;
+  border-bottom-color: rgb(0 0 0 / 0.55);
+}
+.arcade-btn-retry:hover {
+  background: #2c241c;
+}
+/* 확정 중: 제목 뒤 점 세 개가 차례로 찍힌다 */
+.claim-dots::after {
+  content: "";
+  animation: claim-dots 1.2s steps(4, end) infinite;
+}
+@keyframes claim-dots {
+  0% { content: ""; }
+  25% { content: "."; }
+  50% { content: ".."; }
+  75% { content: "..."; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .claim-dots::after {
+    animation: none;
+    content: "…";
+  }
+}
 .dev-btn {
   background: var(--color-ink-dark);
   color: var(--color-cream);

@@ -38,6 +38,8 @@ export interface PendingReveal {
   /** 이 판 직전의 천장 카운터·총 판 수 (공개 전까지 화면에 이 값을 보여준다) */
   pityBefore: number;
   pullsBefore: number;
+  /** 소유권 확정(claimPrize)이 끝났는지. 확정 전에는 카드를 띄우지 않고, 실패하면 재시도한다 */
+  claimed: boolean;
 }
 
 export interface GachaState {

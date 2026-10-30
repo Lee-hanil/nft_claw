@@ -15,7 +15,8 @@ interface Props {
   pop?: Set<number>;
   onPopped: (serial: number) => void;
   onOpen: (o: OwnedPenguin) => void;
-  onReset: () => void;
+  /** 지울 수 없는 저장소(체인)면 없음 → 버튼을 숨긴다 */
+  onReset?: () => void;
 }
 
 export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpen, onReset }: Props) {
@@ -115,13 +116,15 @@ export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpe
 
         <div className="mt-24 flex flex-wrap items-end justify-between gap-6">
           <p className="font-display text-[clamp(56px,12vw,180px)] leading-[0.85] tracking-[-0.03em] text-cabinet">NFT 인형뽑기</p>
-          <button
-            type="button"
-            onClick={() => confirm("모든 펭귄과 천장 기록을 지울까요?") && onReset()}
-            className="-mx-2 min-h-11 px-2 text-[15px] font-bold underline underline-offset-4 hover:text-marquee"
-          >
-            기록 초기화
-          </button>
+          {onReset && (
+            <button
+              type="button"
+              onClick={() => confirm("모든 펭귄과 천장 기록을 지울까요?") && onReset()}
+              className="-mx-2 min-h-11 px-2 text-[15px] font-bold underline underline-offset-4 hover:text-marquee"
+            >
+              기록 초기화
+            </button>
+          )}
         </div>
       </div>
     </section>

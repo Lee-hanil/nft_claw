@@ -17,10 +17,19 @@ export function visibleState(state: GachaState): GachaState {
   };
 }
 
-/** 다음에 공개할 펭귄 (가장 먼저 뽑힌 것) */
-export function nextPending(state: GachaState): OwnedPenguin | undefined {
+/** 다음에 공개할 펭귄 (가장 먼저 뽑힌 것)과 소유권 확정 여부 */
+export function nextPending(state: GachaState): { owned: OwnedPenguin; claimed: boolean } | undefined {
   const first = state.pendingReveal[0];
-  return first && state.collection.find((o) => o.serial === first.serial);
+  const owned = first && state.collection.find((o) => o.serial === first.serial);
+  return owned && { owned, claimed: first.claimed };
+}
+
+export function markClaimed(state: GachaState, serial: number, claimed: OwnedPenguin): GachaState {
+  return {
+    ...state,
+    collection: state.collection.map((o) => (o.serial === serial ? claimed : o)),
+    pendingReveal: state.pendingReveal.map((p) => (p.serial === serial ? { ...p, claimed: true } : p)),
+  };
 }
 
 export function markRevealed(state: GachaState, serial: number): GachaState {
