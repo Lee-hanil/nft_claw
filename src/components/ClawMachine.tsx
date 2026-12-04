@@ -2,7 +2,7 @@
 
 import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { generateDna } from "@/lib/dna/generate";
-import type { PullOutcome, Rarity } from "@/lib/gacha/types";
+import type { PullOutcome, PullProgress, Rarity } from "@/lib/gacha/types";
 import { PenguinArt } from "./PenguinArt";
 
 /* 좌표계: 창(window) 기준 %, x는 가운데, bottom은 아래에서부터 */
@@ -47,6 +47,10 @@ interface Game {
   plushes: Plush[];
   busy: boolean;
   chute: Rarity | null;
+  /** 결과를 기다리는 동안 유리창 위에 계속 띄우는 안내 (지갑 승인 대기) */
+  wait: string | null;
+  /** 집게 옆 표시 (블록 확인 n/3) */
+  tag: string | null;
 }
 
 let keySeq = 0;
@@ -67,6 +71,8 @@ const createGame = (): Game => ({
   plushes: SLOTS.map((_, i) => makePlush(i)),
   busy: false,
   chute: null,
+  wait: null,
+  tag: null,
 });
 const snapshot = (s: Game): Game => ({ ...s, plushes: s.plushes.map((p) => ({ ...p })) });
 
@@ -92,16 +98,24 @@ const MISS_TEXT = {
   lift: "들다가 툭…",
   carry: "거의 다 왔는데!",
   error: "요청 실패",
+  rejected: "취소했어요",
   timeout: "결과 대기 중",
 } as const;
 
-type Settled = { ok: true; outcome: PullOutcome } | { ok: false; timeout: boolean };
+type Settled = { ok: true; outcome: PullOutcome } | { ok: false; code?: string };
+
+/** 지갑 승인 안내를 띄우기 전 여유 (로컬처럼 바로 넘어가면 안 띄운다) */
+const SIGN_HINT_MS = 300;
 
 interface Props {
   locked: boolean;
   pityNext: boolean;
-  /** 내리기를 누른 순간 호출: 판정은 바깥(서비스)에서 한다. 집게가 내려가는 동안 응답을 기다린다 */
-  onGrab: () => Promise<PullOutcome>;
+  /**
+   * 내리기를 누른 순간 호출: 판정은 바깥(서비스)에서 한다.
+   * 진행 단계를 onStage로 받아 집게를 맞춘다: 서명 대기 = 위에서 대기, 전송됨 = 내려감,
+   * 블록 확인 n/3 = 한 칸씩 오므림, 결과 = 들어 올림
+   */
+  onGrab: (onStage: (p: PullProgress) => void) => Promise<PullOutcome>;
   /** 당첨 인형이 출구로 떨어진 뒤 호출 */
   onDelivered: () => void;
   /** 한 판의 연출이 끝났을 때 (요청 실패면 outcome 없음) */
@@ -154,11 +168,45 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, o
     s.busy = true;
     held.current = { left: false, right: false };
     setMsg(null);
-    // 체인이라면 여기서 트랜잭션을 보낸다. 집게가 내려가는 시간이 응답 지연을 가려 준다
-    const settled: Promise<Settled> = onGrab().then(
-      (outcome) => ({ ok: true, outcome }),
-      (e: { code?: string }) => ({ ok: false, timeout: e?.code === "timeout" }),
+    // 진행 단계와 결과를 받아 두고, 바뀔 때마다 기다리던 쪽을 깨운다
+    let latest = { stage: "signing" } as PullProgress;
+    // 콜백에서 바뀌는 값이라 TS가 좁히지 않도록 함수로 읽는다
+    const cur = () => latest;
+    let done: Settled | null = null;
+    let wake: (() => void) | null = null;
+    const poke = () => {
+      const w = wake;
+      wake = null;
+      w?.();
+    };
+    const changed = () => new Promise<void>((r) => (wake = r));
+    onGrab((p) => {
+      latest = p;
+      poke();
+    }).then(
+      (outcome) => ((done = { ok: true, outcome }), poke()),
+      (e: { code?: string }) => ((done = { ok: false, code: e?.code }), poke()),
     );
+    const failText = (r: { code?: string }) => (r.code === "timeout" ? MISS_TEXT.timeout : r.code === "rejected" ? MISS_TEXT.rejected : MISS_TEXT.error);
+
+    // 1) 서명 대기: 집게는 위에서 기다린다 (거절하면 아무 일도 없던 것처럼 끝)
+    const hint = setTimeout(() => {
+      if (!done && cur().stage === "signing") {
+        s.wait = "지갑에서 승인해 주세요";
+        render();
+      }
+    }, SIGN_HINT_MS);
+    while (!done && cur().stage === "signing") await changed();
+    clearTimeout(hint);
+    s.wait = null;
+    const early = done as Settled | null;
+    if (early && !early.ok) {
+      say(failText(early));
+      s.busy = false;
+      render();
+      onFinish?.();
+      return;
+    }
 
     // 집게 바로 아래 펭귄 중 가장 위에 쌓인 것, 없으면 가장 가까운 것
     const visible = s.plushes.filter((p) => !p.hidden);
@@ -173,21 +221,38 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, o
       s.clawTop = CLAW_REST + (depth - CLAW_REST) * t;
       render();
     });
-    // 집게를 인형 쪽으로 살짝 끌어당김
+    // 2) 블록 확인마다 한 칸씩 오므린다 (오므릴수록 인형을 집게 쪽으로 끌어당김). 다 오므리는 건 결과가 왔을 때
     const fromX = target.x;
-    await tween(320, (t) => {
-      s.open = 1 - t;
-      target.x = fromX + (s.clawX - fromX) * t * 0.7;
-      render();
-    });
-
-    // 결과가 올 때까지 집게는 인형을 쥔 채 기다린다 (진행 단계는 기계 아래 패널에 표시)
-    const res = await settled;
-    if (!res.ok) {
+    const gripTo = (to: number) => {
+      const from = s.open;
+      return tween(320, (t) => {
+        s.open = from + (to - from) * t;
+        target.x = fromX + (s.clawX - fromX) * (1 - s.open) * 0.7;
+        render();
+      });
+    };
+    const gripFor = (p: PullProgress) =>
+      p.stage === "confirming" && p.required ? 1 - 0.8 * (Math.min(p.confirmations, p.required) / p.required) : p.stage === "fulfilled" ? 0.2 : 1;
+    for (;;) {
+      const now = done as Settled | null;
+      if (now) break;
+      const p = cur();
+      s.tag = p.stage === "confirming" ? `${Math.min(p.confirmations, p.required)}/${p.required}` : null;
+      const want = gripFor(p);
+      if (want < s.open - 0.01) await gripTo(want);
+      else {
+        render();
+        await changed();
+      }
+    }
+    s.tag = null;
+    const res = done as unknown as Settled;
+    if (res.ok) await gripTo(0);
+    else {
       // 판정이 안 됐으니 아무 일도 없던 것처럼 집게를 연다 (판 수·천장 그대로)
       s.open = 0.6;
       render();
-      say(res.timeout ? MISS_TEXT.timeout : MISS_TEXT.error);
+      say(failText(res));
       const pulledX = target.x;
       await Promise.all([
         tween(500, (t) => {
@@ -425,6 +490,16 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, o
               <path d="M62 26 L78 62 L66 92 L60 88 L68 62 L56 30 Z" fill="#C9D2D6" stroke="#2A3236" strokeWidth="3" strokeLinejoin="round" />
             </g>
           </svg>
+          {/* 블록 확인 n/3: 집게 머리 옆 (오른쪽 벽 가까이면 왼쪽에) */}
+          {s.tag && (
+            <span
+              className={`absolute whitespace-nowrap bg-marquee px-2 py-1 font-display text-[clamp(12px,1.8vw,20px)] leading-none tabular-nums text-ink-dark ${s.clawX > 76 ? "right-[78%]" : "left-[78%]"}`}
+              style={{ bottom: `${(CLAW_H * 0.72 / (s.clawTop + CLAW_H)) * 100}%` }}
+              aria-hidden
+            >
+              {s.tag}
+            </span>
+          )}
         </div>
 
         {/* 유리 반사광 (펭귄·집게 위에 겹침) */}
@@ -434,6 +509,11 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, o
           <span className="left-[8%] w-[4%] opacity-[0.05]" />
         </div>
 
+        {s.wait && !msg && (
+          <p className="absolute left-1/2 top-[22%] z-50 -translate-x-1/2 whitespace-nowrap bg-cream px-4 py-2 font-display text-[clamp(18px,3vw,32px)] leading-none text-ink-dark" role="status">
+            {s.wait}
+          </p>
+        )}
         {msg && (
           <p
             key={msg.id}

@@ -84,7 +84,8 @@ export function createLocalGachaService(rates: Rates, { rng = Math.random, now =
   const confirm = async (txHash: string, requestId: string, onProgress?: (p: PullProgress) => void) => {
     for (let n = 0; n <= 3; n++) {
       onProgress?.({ stage: "confirming", txHash, requestId, confirmations: n, required: 3 });
-      await delay(latencyMs / 2);
+      // 블록 간격 흉내: 집게가 다 내려간 뒤에도 한 칸씩 오므리는 게 보이도록 내려가는 시간(1.1초)과 비슷하게
+      await delay(latencyMs * 1.5);
     }
     onProgress?.({ stage: "fulfilled", txHash, requestId, fulfillTxHash: fakeHash() });
   };

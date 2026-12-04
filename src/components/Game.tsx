@@ -128,12 +128,16 @@ export function Game() {
   // 다른 탭에서 뽑거나 초기화하면 이 탭 화면도 맞춘다
   useEffect(() => service.subscribe(setState), [service, setState]);
 
-  const onGrab = useCallback(async () => {
+  const onGrab = useCallback(async (onStage: (p: PullProgress) => void) => {
     setPullError(null);
     setInfo("");
     setProgress({ stage: "signing" });
     try {
-      const res = await service.pull(onProgress);
+      // 진행 단계는 아래 패널과 집게 동작 양쪽으로
+      const res = await service.pull((p) => {
+        onProgress(p);
+        onStage(p);
+      });
       if (res.owned) setInFlight(res.owned.serial);
       setState(res.state);
       return res.outcome;
