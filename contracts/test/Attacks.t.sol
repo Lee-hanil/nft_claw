@@ -86,4 +86,22 @@ contract AttacksTest is BaseTest {
         vm.expectRevert(abi.encodeWithSelector(PenguinClaw.NotStuckYet.selector, uint64(block.timestamp)));
         claw.clearStuckPlay(alice);
     }
+
+    /// 운영자가 코디네이터를 자기 주소로 바꾸고 난수를 직접 넣어 결과를 고른다 (docs/review-2026-12.md 2-5)
+    /// 지금 코드에서는 공격이 성공한다. setCoordinator를 막은 뒤 revert 확인으로 바꾼다
+    function test_ownerSwapsCoordinator_picksResult() public {
+        address op = claw.owner();
+        uint256 id = _play(op);
+        uint256[] memory words = new uint256[](3);
+        (words[0], words[1], words[2]) = (CATCH, LEGEND, 1234);
+
+        vm.startPrank(op);
+        claw.setCoordinator(op);
+        claw.rawFulfillRandomWords(id, words);
+        vm.stopPrank();
+
+        assertEq(claw.ownerOf(1), op);
+        assertEq(claw.gradeOf(1), 2, unicode"운영자가 고른 전설");
+        assertEq(claw.dnaOf(1), 1234);
+    }
 }
