@@ -258,6 +258,38 @@ contract PenguinClawTest is BaseTest {
         assertEq(claw.tokenURI(1), string.concat("data:application/json;base64,", Base64.encode(bytes(json))));
     }
 
+    /// 3-14: JSON을 깨는 문자가 든 이미지 주소는 설정할 수 없다 (tokenURI JSON이 늘 유효)
+    function test_setImageBaseURI_rejectsJsonBreakingChars() public {
+        address owner = claw.owner();
+        string[5] memory bad = [
+            'https://example.test/"x/',
+            "https://example.test/\\x/",
+            "https://example.test/\nx/",
+            "https://example.test/\tx/",
+            string(abi.encodePacked("https://example.test/", bytes1(0x00)))
+        ];
+        for (uint256 i; i < bad.length; ++i) {
+            vm.prank(owner);
+            vm.expectRevert(abi.encodeWithSelector(PenguinClaw.InvalidImageBaseURI.selector, 21));
+            claw.setImageBaseURI(bad[i]);
+        }
+        assertEq(claw.imageBaseURI(), "");
+
+        // 인코딩한 따옴표(%22)·한글 등 그 밖의 문자는 그대로 허용
+        vm.prank(owner);
+        claw.setImageBaseURI(unicode"https://example.test/펭귄%22/");
+        assertEq(claw.imageBaseURI(), unicode"https://example.test/펭귄%22/");
+    }
+
+    /// 아무 바이트 하나를 넣어 봐도: 거절되는 건 정확히 ", \, 0x00-0x1F
+    function testFuzz_setImageBaseURI_rejectsExactlyJsonBreakingBytes(uint8 c) public {
+        bytes memory uri = abi.encodePacked("https://a.test/", bytes1(c));
+        bool breaks = c < 0x20 || c == 0x22 || c == 0x5c;
+        vm.prank(claw.owner());
+        if (breaks) vm.expectRevert(abi.encodeWithSelector(PenguinClaw.InvalidImageBaseURI.selector, 15));
+        claw.setImageBaseURI(string(uri));
+    }
+
     // ── 멈춘 판 정리 ──────────────────────────────────────────
 
     function test_clearStuckPlay_onlyAfterWait_andLateCallbackIgnored() public {

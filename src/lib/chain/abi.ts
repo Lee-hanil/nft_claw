@@ -1209,6 +1209,17 @@ export const penguinClawAbi = [
   },
   {
     "type": "error",
+    "name": "InvalidImageBaseURI",
+    "inputs": [
+      {
+        "name": "index",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
     "name": "NoPlayInFlight",
     "inputs": []
   },

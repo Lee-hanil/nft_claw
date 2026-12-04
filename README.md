@@ -269,6 +269,7 @@ forge script script/Deploy.s.sol --rpc-url $SEPOLIA_RPC_URL --broadcast \
 배포자가 구독 주인이면 스크립트가 컨슈머 등록까지 합니다.
 배포할 때 `IMAGE_BASE_URI=https://<도메인>/api/penguin/`을 주면 스크립트가 `setImageBaseURI`까지 부릅니다.
 (나중에 바꿀 때는 운영자가 `setImageBaseURI`를 직접 호출)
+주소에 `"`, `\`, 제어문자가 있으면 `InvalidImageBaseURI`로 거절합니다 (`tokenURI` JSON에 그대로 들어가므로. URL에서는 `%22`처럼 인코딩해서 쓰면 됨).
 
 ### 펭귄 이미지 API
 

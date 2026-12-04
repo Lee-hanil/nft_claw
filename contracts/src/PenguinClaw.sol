@@ -29,6 +29,8 @@ contract PenguinClaw is ERC721, ERC721Burnable, VRFConsumerCoordinatorOnly, IERC
     error NoPlayInFlight();
     error NotStuckYet(uint64 requestedAt);
     error CallbackGasTooLow(uint32 minimum);
+    /// 이미지 주소에 JSON을 깨는 문자(", \, 제어문자 0x00-0x1F)가 있음. index는 그 바이트 위치
+    error InvalidImageBaseURI(uint256 index);
 
     event PlayRequested(address indexed player, uint256 indexed requestId);
     /// @param tokenId 실패면 0
@@ -289,7 +291,15 @@ contract PenguinClaw is ERC721, ERC721Burnable, VRFConsumerCoordinatorOnly, IERC
         emit CallbackGasLimitChanged(gasLimit);
     }
 
+    /// @dev tokenURI는 이 값을 JSON 문자열 안에 그대로 이어 붙이므로, JSON을 깨는 문자는 여기서 거절한다.
+    ///      이 문자들은 URL에 그대로 쓸 수 없어 원래 %22 등으로 인코딩해야 한다 (RFC 3986)
     function setImageBaseURI(string calldata uri) external onlyOwner {
+        bytes calldata b = bytes(uri);
+        for (uint256 i; i < b.length; ++i) {
+            bytes1 c = b[i];
+            // forge-lint: disable-next-line(require-revert-in-loop) 첫 잘못된 문자에서 바로 멈추고 위치를 알려 준다 (운영자만, 드물게 호출)
+            if (c < 0x20 || c == '"' || c == "\\") revert InvalidImageBaseURI(i);
+        }
         imageBaseURI = uri;
         emit ImageBaseURIChanged(uri);
     }
