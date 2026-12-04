@@ -72,13 +72,26 @@ function untilt(e: PointerEvent<HTMLDivElement>) {
 
 export const serialLabel = (n: number) => `#${String(n).padStart(4, "0")}`;
 
+/** 연습(로컬) 모드에서 뽑은 카드: 토큰이 없다. 체인 카드는 늘 tokenId가 있다 */
+export const isPractice = (owned: OwnedPenguin) => !owned.tokenId;
+
+/** 연습 카드 도장 (그림 오른쪽 위) */
+function PracticeStamp({ small }: { small?: boolean }) {
+  return (
+    <span className={`practice-stamp ${small ? "practice-stamp-sm" : ""}`} aria-hidden>
+      연습
+    </span>
+  );
+}
+
 /** 상세 카드 앞면: 이름, DNA, 특성 8개와 희귀도 */
 export function NftCardFront({ owned }: { owned: OwnedPenguin }) {
   const traits = decodeDna(owned.dna, owned.rarity);
   const name = penguinName(owned.dna, owned.rarity);
+  const practice = isPractice(owned);
   return (
     <div
-      className={`card-tilt relative flex h-full w-full flex-col overflow-hidden p-3 text-left ${FRAME[owned.rarity]}`}
+      className={`card-tilt relative flex h-full w-full flex-col overflow-hidden p-3 text-left ${FRAME[owned.rarity]} ${practice ? "card-practice" : ""}`}
       onPointerMove={tilt}
       onPointerLeave={untilt}
     >
@@ -87,7 +100,10 @@ export function NftCardFront({ owned }: { owned: OwnedPenguin }) {
         <span className="font-display text-[22px] leading-none">{RARITY_LABEL[owned.rarity]}</span>
         <span className="text-[14px] font-bold tabular-nums">{serialLabel(owned.serial)}</span>
       </div>
-      <PenguinArt dna={owned.dna} grade={owned.rarity} showBg className="aspect-[4/3] w-full" title={name} />
+      <div className="relative">
+        <PenguinArt dna={owned.dna} grade={owned.rarity} showBg className="aspect-[4/3] w-full" title={name} />
+        {practice && <PracticeStamp />}
+      </div>
       <p className="relative z-[3] mt-2.5 px-0.5 font-display text-[26px] leading-none">{name}</p>
       <p className="relative z-[3] mt-1.5 px-0.5 text-[13px] font-bold tabular-nums">DNA {formatDna(owned.dna)}</p>
       <dl className="relative z-[3] mt-2.5 grid grid-cols-2 gap-x-2 gap-y-1.5 bg-[rgb(255_255_255/0.55)] p-2">
@@ -106,7 +122,7 @@ export function NftCardFront({ owned }: { owned: OwnedPenguin }) {
       </dl>
       <p className="relative z-[3] mt-auto flex justify-between px-0.5 pt-2 text-[12px] font-bold">
         <span>{owned.pity ? "천장 보상" : "뽑기 획득"}</span>
-        <span>{owned.tokenId ? `토큰 ${owned.tokenId}` : "민팅 대기"}</span>
+        <span>{practice ? "연습 카드 · NFT 아님" : `토큰 ${owned.tokenId}`}</span>
       </p>
     </div>
   );
@@ -115,24 +131,28 @@ export function NftCardFront({ owned }: { owned: OwnedPenguin }) {
 /** 컬렉션·사이드바용 작은 카드 */
 export function NftCardThumb({ owned }: { owned: OwnedPenguin }) {
   const name = penguinName(owned.dna, owned.rarity);
+  const practice = isPractice(owned);
   return (
-    <div className={`relative flex h-full w-full flex-col overflow-hidden p-1.5 text-left ${FRAME[owned.rarity]}`}>
+    <div className={`relative flex h-full w-full flex-col overflow-hidden p-1.5 text-left ${FRAME[owned.rarity]} ${practice ? "card-practice card-practice-sm" : ""}`}>
       <CardFx rarity={owned.rarity} small />
       <div className="relative z-[3] flex items-baseline justify-between px-0.5 pb-1">
         <span className="font-display text-[13px] leading-none">{RARITY_LABEL[owned.rarity]}</span>
         <span className="text-[12px] font-bold tabular-nums">{serialLabel(owned.serial)}</span>
       </div>
-      <PenguinArt dna={owned.dna} grade={owned.rarity} showBg className="aspect-square w-full" />
+      <div className="relative">
+        <PenguinArt dna={owned.dna} grade={owned.rarity} showBg className="aspect-square w-full" />
+        {practice && <PracticeStamp small />}
+      </div>
       <p className="relative z-[3] truncate px-0.5 pt-1 text-[12px] font-extrabold leading-tight">{name}</p>
     </div>
   );
 }
 
-export function NftCardBack() {
+export function NftCardBack({ practice }: { practice?: boolean }) {
   return (
-    <div className="card-back flex h-full w-full flex-col items-center justify-center gap-2 bg-cabinet p-3 text-marquee">
+    <div className={`card-back flex h-full w-full flex-col items-center justify-center gap-2 p-3 text-marquee ${practice ? "bg-ink-dark" : "bg-cabinet"}`}>
       <div className="flex h-full w-full flex-col items-center justify-center bg-cabinet-deep">
-        <p className="font-display text-[44px] leading-none">NFT</p>
+        <p className="font-display text-[44px] leading-none">{practice ? "연습" : "NFT"}</p>
         <p className="font-display text-[28px] leading-none text-cream">인형뽑기</p>
       </div>
     </div>

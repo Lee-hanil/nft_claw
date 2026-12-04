@@ -522,6 +522,52 @@ body {
     rotate: 45deg;
   }
 }
+/* ── 연습(로컬) 모드 ───────────────────────── */
+/* 실제 NFT 카드와 한눈에 구분: 두꺼운 검정 테두리 + "연습" 도장 */
+.card-practice {
+  border: 6px solid var(--color-ink-dark);
+}
+.card-practice-sm {
+  border-width: 3px;
+}
+.practice-stamp {
+  position: absolute;
+  z-index: 4;
+  top: 8px;
+  right: 8px;
+  padding: 6px 10px 5px;
+  background: var(--color-ink-dark);
+  color: var(--color-marquee);
+  font-family: var(--font-display);
+  font-size: 20px;
+  line-height: 1;
+  rotate: -6deg;
+}
+/* 썸네일은 NEW 표시(오른쪽 위)와 겹치지 않게 왼쪽 */
+.practice-stamp-sm {
+  top: 4px;
+  right: auto;
+  left: 4px;
+  padding: 3px 5px 2px;
+  font-size: 12px;
+}
+.practice-banner {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+}
+.practice-banner-link {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+.practice-banner-link:hover {
+  text-decoration-thickness: 4px;
+}
+.practice-banner-link:focus-visible {
+  outline-color: var(--color-ink-dark);
+}
+
 /* 공개 후 새로 들어온 펭귄 */
 .new-badge {
   position: absolute;

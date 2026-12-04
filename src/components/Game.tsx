@@ -16,20 +16,21 @@ import { ClawMachine } from "./ClawMachine";
 import { Collection } from "./Collection";
 import { NftCardThumb } from "./NftCard";
 import { PityMeter, RatesTable } from "./Panels";
+import { PracticeBanner } from "./PracticeBanner";
 import { mergeProgress, PlayProgress, PlayProgressCompact, type ProgressView } from "./PlayProgress";
 import { PrizeReveal } from "./PrizeReveal";
 
 const BULBS = 22;
 
 /** 모드 판단은 pickMode (?debug=1은 개발 빌드에서만) */
-function createService(): { debug: boolean; onChain: boolean; service: GachaService } {
+function createService(): { debug: boolean; onChain: boolean; chainAvailable: boolean; service: GachaService } {
   const config = readChainConfig();
   const { debug, onChain } = pickMode({ search: location.search, hasChainConfig: !!config, devBuild: IS_DEV_BUILD });
   if (config && onChain) {
-    return { debug, onChain: true, service: createChainGachaService({ config, wallet: injectedWallet() }) };
+    return { debug, onChain: true, chainAvailable: true, service: createChainGachaService({ config, wallet: injectedWallet() }) };
   }
   // 개발자 모드는 체인처럼 응답을 조금 늦춰 진행 단계·재시도 화면을 볼 수 있게 한다
-  return { debug, onChain: false, service: createLocalGachaService(getRates(debug), { latencyMs: debug ? 700 : 0 }) };
+  return { debug, onChain: false, chainAvailable: !!config, service: createLocalGachaService(getRates(debug), { latencyMs: debug ? 700 : 0 }) };
 }
 
 /** 진행 중인 소유권 확정 (serial별) */
@@ -37,7 +38,7 @@ type Claim = { serial: number } & ClaimView;
 
 export function Game() {
   // 이 컴포넌트는 브라우저에서만 렌더된다 (ClientGame 참고)
-  const [{ debug, onChain, service }] = useState(createService);
+  const [{ debug, onChain, chainAvailable, service }] = useState(createService);
   const rates = service.rates;
   const [state, setStateRaw] = useState<GachaState | null>(null);
   const [loadError, setLoadError] = useState<GachaError | null>(null);
@@ -248,6 +249,7 @@ export function Game() {
 
   return (
     <>
+      {!onChain && <PracticeBanner debug={debug} chainAvailable={chainAvailable} />}
       {/* 카드 창이 열려 있으면 뒤 화면은 키보드·클릭 대상에서 제외 (포커스가 모달 밖으로 새지 않게) */}
       <div id="stage" inert={overlayOpen}>
       <main className="game-layout mx-auto max-w-[1360px] px-4 pb-20 pt-6 sm:px-8 lg:pt-8">

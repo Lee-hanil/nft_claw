@@ -8,6 +8,8 @@
 | 로컬 | `NEXT_PUBLIC_CLAW_ADDRESS`가 없을 때, 또는 `?local=1`·`?debug=1`(개발 빌드만) | 브라우저 | localStorage |
 | 체인 | 컨트랙트 주소가 있을 때 | PenguinClaw 컨트랙트의 Chainlink VRF v2.5 콜백 | 지갑의 NFT (소울바운드) |
 
+로컬 모드는 연습용이라 화면 맨 위에 "연습 모드 · NFT가 아니에요" 띠가 붙고, 카드는 두꺼운 검정 테두리와 "연습" 도장으로 실제 NFT 카드와 구분됩니다.
+
 > 배포 전입니다. 남은 할 일과 배포 순서는 [TODO.md](TODO.md)
 
 체인 범위: **Sepolia 테스트넷, 무료 뽑기(주소당 하루 50판, 매일 오전 9시(한국시간) 초기화), 거래 기능 없음** → [온체인 구조](#온체인-구조-sepolia--chainlink-vrf-v25)

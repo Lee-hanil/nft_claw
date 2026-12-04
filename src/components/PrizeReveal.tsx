@@ -5,7 +5,7 @@ import { penguinName } from "@/lib/dna/decode";
 import { RARITY_LABEL } from "@/lib/gacha/config";
 import type { OwnedPenguin } from "@/lib/gacha/types";
 import { Confetti } from "./Confetti";
-import { NftCardBack, NftCardFront } from "./NftCard";
+import { isPractice, NftCardBack, NftCardFront } from "./NftCard";
 
 const CONFETTI = {
   common: { colors: ["#7BD77A", "#FFF4DC", "#FFCC1F"], count: 70, stream: 0 },
@@ -135,7 +135,7 @@ export function PrizeReveal({ owned, replay, onRevealed, onClose, tokenLink }: P
       >
         <div className={`card-inner ${flipped ? "is-flipped" : ""} ${replay ? "no-anim" : ""}`}>
           <div className="card-face card-face-back">
-            <NftCardBack />
+            <NftCardBack practice={isPractice(owned)} />
           </div>
           <div className="card-face card-face-front">
             <NftCardFront owned={owned} />
