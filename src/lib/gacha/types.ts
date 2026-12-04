@@ -57,6 +57,8 @@ export interface ChainStatus {
   explorer: string | null;
   /** 오늘(UTC 0시 = 한국시간 오전 9시 기준) 플레이 수와 한도 */
   daily: { used: number; limit: number };
+  /** 모든 주소를 합친 오늘 플레이 수와 한도 (0이면 전체 멈춤) */
+  global: { used: number; limit: number };
 }
 
 /**

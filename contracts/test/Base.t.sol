@@ -11,6 +11,7 @@ abstract contract BaseTest is Test {
     uint16 constant CONFIRMATIONS = 3;
     uint32 constant CALLBACK_GAS = 300_000;
     uint16 constant DAILY = 50;
+    uint32 constant GLOBAL_DAILY = 1000;
 
     // 원하는 결과를 내는 난수
     uint256 constant CATCH = 0; // 0 % 10000 < 3000
@@ -40,7 +41,7 @@ abstract contract BaseTest is Test {
         vrf = new VRFCoordinatorV2_5Mock(1, 1, 1e18);
         subId = vrf.createSubscription();
         vrf.fundSubscription(subId, 1e27);
-        claw = new PenguinClaw(address(vrf), KEY_HASH, subId, CONFIRMATIONS, CALLBACK_GAS, false, DAILY);
+        claw = new PenguinClaw(address(vrf), KEY_HASH, subId, CONFIRMATIONS, CALLBACK_GAS, false, DAILY, GLOBAL_DAILY);
         vrf.addConsumer(subId, address(claw));
     }
 

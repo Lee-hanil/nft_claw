@@ -42,6 +42,8 @@ contract Deploy is Script {
         uint32 callbackGas = uint32(vm.envOr("CALLBACK_GAS_LIMIT", uint256(300_000)));
         bool nativePayment = vm.envOr("VRF_NATIVE_PAYMENT", false);
         uint16 dailyLimit = uint16(vm.envOr("DAILY_LIMIT", uint256(50)));
+        // 모든 주소 합산 하루 한도 (지갑을 늘려 구독 LINK를 소진시키는 것 방지). 배포 후 setGlobalDailyLimit로 조정
+        uint32 globalDailyLimit = uint32(vm.envOr("GLOBAL_DAILY_LIMIT", uint256(1000)));
         // 예: https://<도메인>/api/penguin/  (끝의 / 포함, 비우면 이미지 없이 배포)
         string memory imageBaseURI = vm.envOr("IMAGE_BASE_URI", string(""));
 
@@ -55,10 +57,13 @@ contract Deploy is Script {
         console2.log("callbackGasLimit     ", callbackGas);
         console2.log("nativePayment        ", nativePayment);
         console2.log("dailyLimit           ", dailyLimit);
+        console2.log("globalDailyLimit     ", globalDailyLimit);
         console2.log("imageBaseURI         ", imageBaseURI);
 
         vm.startBroadcast();
-        claw = new PenguinClaw(coordinator, keyHash, subId, minConfirmations, callbackGas, nativePayment, dailyLimit);
+        claw = new PenguinClaw(
+            coordinator, keyHash, subId, minConfirmations, callbackGas, nativePayment, dailyLimit, globalDailyLimit
+        );
         if (bytes(imageBaseURI).length > 0) claw.setImageBaseURI(imageBaseURI);
         _addConsumer(coordinator, subId, address(claw));
         vm.stopBroadcast();

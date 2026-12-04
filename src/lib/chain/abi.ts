@@ -37,6 +37,11 @@ export const penguinClawAbi = [
         "name": "dailyLimit_",
         "type": "uint16",
         "internalType": "uint16"
+      },
+      {
+        "name": "globalDailyLimit_",
+        "type": "uint32",
+        "internalType": "uint32"
       }
     ],
     "stateMutability": "nonpayable"
@@ -197,6 +202,37 @@ export const penguinClawAbi = [
         "name": "",
         "type": "address",
         "internalType": "address"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "globalDailyLimit",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "stateMutability": "view"
+  },
+  {
+    "type": "function",
+    "name": "globalPlayInfo",
+    "inputs": [],
+    "outputs": [
+      {
+        "name": "playsToday",
+        "type": "uint32",
+        "internalType": "uint32"
+      },
+      {
+        "name": "limit",
+        "type": "uint32",
+        "internalType": "uint32"
       }
     ],
     "stateMutability": "view"
@@ -635,6 +671,19 @@ export const penguinClawAbi = [
   },
   {
     "type": "function",
+    "name": "setGlobalDailyLimit",
+    "inputs": [
+      {
+        "name": "limit",
+        "type": "uint32",
+        "internalType": "uint32"
+      }
+    ],
+    "outputs": [],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "setImageBaseURI",
     "inputs": [
       {
@@ -895,6 +944,19 @@ export const penguinClawAbi = [
         "type": "uint16",
         "indexed": false,
         "internalType": "uint16"
+      }
+    ],
+    "anonymous": false
+  },
+  {
+    "type": "event",
+    "name": "GlobalDailyLimitChanged",
+    "inputs": [
+      {
+        "name": "limit",
+        "type": "uint32",
+        "indexed": false,
+        "internalType": "uint32"
       }
     ],
     "anonymous": false
@@ -1236,6 +1298,17 @@ export const penguinClawAbi = [
         "name": "tokenId",
         "type": "uint256",
         "internalType": "uint256"
+      }
+    ]
+  },
+  {
+    "type": "error",
+    "name": "GlobalDailyLimitReached",
+    "inputs": [
+      {
+        "name": "limit",
+        "type": "uint32",
+        "internalType": "uint32"
       }
     ]
   },

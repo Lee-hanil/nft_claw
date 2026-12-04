@@ -142,10 +142,77 @@ contract PenguinClawTest is BaseTest {
         claw.play();
     }
 
+    // ── 전체 합산 하루 한도 ─────────────────────────────────────
+
+    event GlobalDailyLimitChanged(uint32 limit);
+
+    /// 주소를 바꿔도 모두 합쳐 하루 한도를 넘을 수 없다 (지갑을 늘려 구독 LINK를 소진시키는 것 방지)
+    function test_globalDailyLimit_acrossAddresses_thenResetsNextUtcDay() public {
+        address carol = makeAddr("carol");
+        vm.expectEmit(address(claw));
+        emit GlobalDailyLimitChanged(2);
+        vm.prank(claw.owner());
+        claw.setGlobalDailyLimit(2);
+
+        _play(alice);
+        _play(bob);
+        vm.prank(carol);
+        vm.expectRevert(abi.encodeWithSelector(PenguinClaw.GlobalDailyLimitReached.selector, uint32(2)));
+        claw.play();
+
+        (uint32 used, uint32 limit) = claw.globalPlayInfo();
+        assertEq(used, 2);
+        assertEq(limit, 2);
+        // 막힌 판은 그 주소의 하루 판 수도 쓰지 않는다
+        (,, uint16 carolToday,, uint256 carolPending) = claw.playerInfo(carol);
+        assertEq(carolToday, 0);
+        assertEq(carolPending, 0);
+
+        vm.warp((block.timestamp / 1 days + 1) * 1 days); // 다음날 00:00 UTC
+        (used,) = claw.globalPlayInfo();
+        assertEq(used, 0);
+        _play(carol);
+        (used,) = claw.globalPlayInfo();
+        assertEq(used, 1);
+    }
+
+    /// 주소당 한도가 먼저 걸리면 그 오류가 나오고, 전체 판 수는 늘지 않는다
+    function test_globalDailyLimit_perAddressLimitCheckedFirst() public {
+        vm.prank(claw.owner());
+        claw.setDailyLimit(1);
+        _playAndFulfill(alice, MISS, COMMON, 1);
+        vm.prank(alice);
+        vm.expectRevert(abi.encodeWithSelector(PenguinClaw.DailyLimitReached.selector, uint16(1)));
+        claw.play();
+        (uint32 used,) = claw.globalPlayInfo();
+        assertEq(used, 1);
+    }
+
+    /// 0이면 전체 멈춤. 진행 중인 판은 그대로 판정된다
+    function test_globalDailyLimit_zeroStopsNewPlays() public {
+        uint256 id = _play(alice);
+        vm.prank(claw.owner());
+        claw.setGlobalDailyLimit(0);
+        assertTrue(_fulfill(id, CATCH, COMMON, 1));
+        assertEq(claw.balanceOf(alice), 1);
+        vm.prank(bob);
+        vm.expectRevert(abi.encodeWithSelector(PenguinClaw.GlobalDailyLimitReached.selector, uint32(0)));
+        claw.play();
+    }
+
+    function test_globalDailyLimit_setByConstructor() public view {
+        assertEq(claw.globalDailyLimit(), GLOBAL_DAILY);
+        (uint32 used, uint32 limit) = claw.globalPlayInfo();
+        assertEq(used, 0);
+        assertEq(limit, GLOBAL_DAILY);
+    }
+
     function test_ownerOnly_settings() public {
         vm.startPrank(alice);
         vm.expectRevert("Only callable by owner");
         claw.setDailyLimit(1);
+        vm.expectRevert("Only callable by owner");
+        claw.setGlobalDailyLimit(1);
         vm.expectRevert("Only callable by owner");
         claw.setSubscriptionId(1);
         vm.expectRevert("Only callable by owner");
@@ -162,7 +229,7 @@ contract PenguinClawTest is BaseTest {
         vm.expectRevert(abi.encodeWithSelector(PenguinClaw.CallbackGasTooLow.selector, 200_000));
         claw.setCallbackGasLimit(199_999);
         vm.expectRevert(abi.encodeWithSelector(PenguinClaw.CallbackGasTooLow.selector, 200_000));
-        new PenguinClaw(address(vrf), KEY_HASH, subId, CONFIRMATIONS, 100_000, false, DAILY);
+        new PenguinClaw(address(vrf), KEY_HASH, subId, CONFIRMATIONS, 100_000, false, DAILY, GLOBAL_DAILY);
     }
 
     // ── 콜백 가스 ─────────────────────────────────────────────

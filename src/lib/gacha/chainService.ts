@@ -78,6 +78,7 @@ export function toChainError(e: unknown): GachaError {
     if (e.walk((x) => x instanceof UserRejectedRequestError)) return new GachaError("rejected", e.shortMessage);
     const rev = e.walk((x) => x instanceof ContractFunctionRevertedError) as ContractFunctionRevertedError | null;
     if (rev?.data?.errorName === "DailyLimitReached") return new GachaError("limit", rev.shortMessage);
+    if (rev?.data?.errorName === "GlobalDailyLimitReached") return new GachaError("limit", "오늘 전체 판이 다 찼어요");
     if (rev?.data?.errorName === "PlayInFlight") {
       return new GachaError("timeout", "결과를 기다리는 판이 있습니다", { requestId: String(rev.data.args?.[0]) });
     }
@@ -169,9 +170,17 @@ export function createChainGachaService({
   const readRequired = async () =>
     (requiredConfirmations ??= Number(await publicClient.readContract({ ...contract, functionName: "requestConfirmations" })));
 
+  const readGlobal = async () => {
+    const [used, limit] = await publicClient.readContract({ ...contract, functionName: "globalPlayInfo" });
+    return { used, limit };
+  };
+
   async function status(account: Address | null, info: PlayerInfo | null): Promise<ChainStatus> {
-    const chainId = account ? await wallet.getChainId() : null;
-    const limit = info ? info.limit : Number(await publicClient.readContract({ ...contract, functionName: "dailyLimit" }));
+    const [chainId, limit, global] = await Promise.all([
+      account ? wallet.getChainId() : null,
+      info ? info.limit : publicClient.readContract({ ...contract, functionName: "dailyLimit" }).then(Number),
+      readGlobal(),
+    ]);
     return {
       walletAvailable: wallet.available,
       account,
@@ -180,6 +189,7 @@ export function createChainGachaService({
       contract: config.address,
       explorer: config.explorer,
       daily: { used: info?.playsToday ?? 0, limit },
+      global,
     };
   }
 
@@ -335,6 +345,8 @@ export function createChainGachaService({
           throw new GachaError("timeout", "결과를 기다리는 판이 있습니다", { requestId: String(before.pendingRequest) });
         }
         if (before.playsToday >= before.limit) throw new GachaError("limit", "오늘 한도를 다 썼습니다");
+        const global = await readGlobal();
+        if (global.used >= global.limit) throw new GachaError("limit", "오늘 전체 판이 다 찼어요");
         // 보내기 전에 실행해 보고 revert 이유를 먼저 받는다 (지갑 팝업 전에)
         await publicClient.simulateContract({ ...contract, functionName: "play", account });
         onProgress?.({ stage: "signing" });

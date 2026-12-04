@@ -62,7 +62,7 @@ export async function startAnvil({ port = 8545, blockTime }: { port?: number; bl
 }
 
 /** VRF Mock + 구독 + PenguinClaw 배포 */
-export async function deployLocal({ rpcUrl, dailyLimit = 50 }: { rpcUrl: string; dailyLimit?: number }) {
+export async function deployLocal({ rpcUrl, dailyLimit = 50, globalDailyLimit = 1000 }: { rpcUrl: string; dailyLimit?: number; globalDailyLimit?: number }) {
   const account = privateKeyToAccount(ANVIL_KEYS[0]);
   const wallet = createWalletClient({ account, chain: foundry, transport: http(rpcUrl), pollingInterval: 100 });
   const pub = createPublicClient({ chain: foundry, transport: http(rpcUrl), pollingInterval: 100 });
@@ -83,7 +83,7 @@ export async function deployLocal({ rpcUrl, dailyLimit = 50 }: { rpcUrl: string;
   const created = await send(coordinator.address, mock.abi, "createSubscription", []);
   const [sub] = parseEventLogs({ abi: mock.abi, logs: created.logs, eventName: "SubscriptionCreated" }) as unknown as { args: { subId: bigint } }[];
   await send(coordinator.address, mock.abi, "fundSubscription", [sub.args.subId, 10n ** 27n]);
-  const deployed = await deploy(claw.abi, claw.bytecode, [coordinator.address, KEY_HASH, sub.args.subId, CONFIRMATIONS, 300_000, false, dailyLimit]);
+  const deployed = await deploy(claw.abi, claw.bytecode, [coordinator.address, KEY_HASH, sub.args.subId, CONFIRMATIONS, 300_000, false, dailyLimit, globalDailyLimit]);
   await send(coordinator.address, mock.abi, "addConsumer", [sub.args.subId, deployed.address]);
   return { claw: deployed.address, coordinator: coordinator.address, fromBlock: deployed.block, owner: account };
 }

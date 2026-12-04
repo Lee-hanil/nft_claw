@@ -32,7 +32,7 @@
 4. [ ] **배포**
    ```bash
    cd contracts
-   cp .env.example .env     # VRF_SUBSCRIPTION_ID, IMAGE_BASE_URI, ETHERSCAN_API_KEY 채우기
+   cp .env.example .env     # VRF_SUBSCRIPTION_ID, IMAGE_BASE_URI, ETHERSCAN_API_KEY 채우기 (GLOBAL_DAILY_LIMIT 기본 1000)
    source .env
    forge script script/Deploy.s.sol --rpc-url $SEPOLIA_RPC_URL                 # 시뮬레이션: requestConfirmations 3이 나오는지 확인
    forge script script/Deploy.s.sol --rpc-url $SEPOLIA_RPC_URL --broadcast \
@@ -68,7 +68,8 @@
 
 ## 운영 메모
 
-- 서비스를 멈춰야 하면: `setDailyLimit(0)` (진행 중인 판은 그대로 판정됨)
+- 서비스를 멈춰야 하면: `setGlobalDailyLimit(0)` (진행 중인 판은 그대로 판정됨)
+- 전체 하루 한도(기본 1000판)는 한 판 LINK 비용을 확인한 뒤 `setGlobalDailyLimit`으로 맞추기
 - 콜백이 1시간 넘게 안 오는 판: `clearStuckPlay(<플레이어 주소>)` (무효 처리, 재요청 안 함)
 - 공개 RPC가 `getLogs` 범위 제한으로 실패하면: Alchemy·Infura RPC를 쓰거나 `logChunk`를 줄이기
 

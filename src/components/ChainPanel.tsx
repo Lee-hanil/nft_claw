@@ -18,7 +18,11 @@ interface Props {
 /** 사이드바: 지갑 + 오늘 남은 판 */
 export function ChainPanel({ chain, busy, onConnect, onSwitch }: Props) {
   const { used, limit } = chain.daily;
-  const left = Math.max(0, limit - used);
+  const global = chain.global;
+  const globalLeft = Math.max(0, global.limit - global.used);
+  // 남은 판은 내 한도와 전체 한도 중 작은 쪽
+  const left = Math.min(Math.max(0, limit - used), globalLeft);
+  const globalBinds = globalLeft < limit - used;
   const ratio = limit ? Math.min(1, used / limit) : 1;
   const addressLink = chain.account && chain.explorer ? `${chain.explorer}/address/${chain.account}` : null;
 
@@ -47,6 +51,13 @@ export function ChainPanel({ chain, busy, onConnect, onSwitch }: Props) {
       </div>
       <p className="mt-4 text-[15px] leading-relaxed text-cream/80">
         무료로 하루 {limit}판, {DAILY_RESET_LABEL}
+      </p>
+      <p className={`mt-1 text-[15px] leading-relaxed tabular-nums ${globalBinds ? "font-bold text-marquee" : "text-cream/80"}`}>
+        {global.limit === 0
+          ? "지금은 모든 플레이가 잠시 멈춰 있어요"
+          : globalLeft === 0
+            ? `오늘 전체 판이 다 찼어요 (모두 합쳐 ${global.limit}판)`
+            : `모두 합쳐 오늘 ${global.used} / ${global.limit}판`}
       </p>
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 bg-[#2A2530] px-4 py-3 text-[15px] text-cream">
@@ -83,7 +94,7 @@ export function ChainPanel({ chain, busy, onConnect, onSwitch }: Props) {
   );
 }
 
-export type GateKind = "no-wallet" | "connect" | "network" | "limit";
+export type GateKind = "no-wallet" | "connect" | "network" | "limit" | "global-limit";
 
 /** 체인 모드에서 기계가 잠긴 이유. 없으면 null */
 export function gateKind(chain: ChainStatus | undefined, playing: boolean): GateKind | null {
@@ -93,6 +104,7 @@ export function gateKind(chain: ChainStatus | undefined, playing: boolean): Gate
   if (chain.wrongNetwork) return "network";
   // 마지막 판이 진행 중이면 끝날 때까지 기다렸다가 보여준다
   if (chain.daily.used >= chain.daily.limit && !playing) return "limit";
+  if (chain.global.used >= chain.global.limit && !playing) return "global-limit";
   return null;
 }
 
@@ -125,5 +137,14 @@ export function ChainGate({ kind, chain, busy, onConnect, onSwitch }: { kind: Ga
       );
     case "limit":
       return <GlassNotice title={`오늘 ${chain.daily.limit}판을 다 했어요`} body={`${DAILY_RESET_LABEL}됩니다. 그때 다시 만나요.`} />;
+    case "global-limit":
+      return chain.global.limit === 0 ? (
+        <GlassNotice title="잠시 쉬는 중이에요" body="운영자가 새 판을 잠시 멈췄습니다. 이미 시작한 판은 그대로 결과가 나옵니다." />
+      ) : (
+        <GlassNotice
+          title="오늘 전체 판이 다 찼어요"
+          body={`모두 합쳐 하루 ${chain.global.limit}판까지예요. ${DAILY_RESET_LABEL}됩니다.`}
+        />
+      );
   }
 }

@@ -28,6 +28,8 @@ contract PenguinClaw is ERC721, ERC721Burnable, VRFConsumerCoordinatorOnly, IERC
 
     error PlayInFlight(uint256 requestId);
     error DailyLimitReached(uint16 limit);
+    /// 모든 주소를 합친 오늘(UTC) 판 수가 한도에 닿음
+    error GlobalDailyLimitReached(uint32 limit);
     error Soulbound();
     error NoPlayInFlight();
     error NotStuckYet(uint64 requestedAt);
@@ -43,6 +45,7 @@ contract PenguinClaw is ERC721, ERC721Burnable, VRFConsumerCoordinatorOnly, IERC
     /// 콜백이 오지 않아 운영자가 무효 처리한 판 (판정·천장 변화 없음)
     event PlayCleared(address indexed player, uint256 indexed requestId);
     event DailyLimitChanged(uint16 limit);
+    event GlobalDailyLimitChanged(uint32 limit);
     event SubscriptionChanged(uint256 subscriptionId);
     event CallbackGasLimitChanged(uint32 gasLimit);
     event ImageBaseURIChanged(string uri);
@@ -73,6 +76,13 @@ contract PenguinClaw is ERC721, ERC721Burnable, VRFConsumerCoordinatorOnly, IERC
         uint32 plays; // 판정이 끝난 총 판 수
     }
 
+    /// 모든 주소를 합친 하루 판 수와 한도. play()가 한 번에 읽고 쓰도록 슬롯 하나에 담는다
+    struct Global {
+        uint32 day; // block.timestamp / 1 days
+        uint32 playsToday;
+        uint32 limit; // 0이면 전체 멈춤
+    }
+
     struct Request {
         address player;
         uint64 requestedAt;
@@ -84,6 +94,7 @@ contract PenguinClaw is ERC721, ERC721Burnable, VRFConsumerCoordinatorOnly, IERC
     }
 
     mapping(address => Player) private s_players;
+    Global private s_global;
     /// 결과를 기다리는 요청 (0이면 없음). 주소당 하나만
     mapping(address => uint256) public inFlightRequest;
     mapping(uint256 => Request) public requests;
@@ -97,7 +108,8 @@ contract PenguinClaw is ERC721, ERC721Burnable, VRFConsumerCoordinatorOnly, IERC
         uint16 requestConfirmations_,
         uint32 callbackGasLimit_,
         bool nativePayment_,
-        uint16 dailyLimit_
+        uint16 dailyLimit_,
+        uint32 globalDailyLimit_
     ) ERC721(unicode"NFT 인형뽑기 펭귄", "CLAWPENG") VRFConsumerCoordinatorOnly(vrfCoordinator) {
         if (callbackGasLimit_ < MIN_CALLBACK_GAS) revert CallbackGasTooLow(MIN_CALLBACK_GAS);
         keyHash = keyHash_;
@@ -106,6 +118,7 @@ contract PenguinClaw is ERC721, ERC721Burnable, VRFConsumerCoordinatorOnly, IERC
         callbackGasLimit = callbackGasLimit_;
         nativePayment = nativePayment_;
         dailyLimit = dailyLimit_;
+        s_global.limit = globalDailyLimit_;
     }
 
     // ── 플레이 ────────────────────────────────────────────────
@@ -124,6 +137,16 @@ contract PenguinClaw is ERC721, ERC721Burnable, VRFConsumerCoordinatorOnly, IERC
         }
         if (p.playsToday >= dailyLimit) revert DailyLimitReached(dailyLimit);
         ++p.playsToday;
+
+        // 전체 합산 한도: 지갑을 여러 개 만들어 VRF 비용(구독 LINK)을 소진시키는 것을 하루 단위로 묶는다
+        Global memory gl = s_global;
+        if (gl.day != today) {
+            gl.day = today;
+            gl.playsToday = 0;
+        }
+        if (gl.playsToday >= gl.limit) revert GlobalDailyLimitReached(gl.limit);
+        ++gl.playsToday;
+        s_global = gl;
 
         // 코디네이터는 신뢰하는 주소이고 요청 중 다시 부르지 않는다. requestId는 이 호출의 결과라 그 전에 기록할 수 없다
         // forge-lint: disable-start(reentrancy-no-eth, reentrancy-events)
@@ -189,6 +212,18 @@ contract PenguinClaw is ERC721, ERC721Burnable, VRFConsumerCoordinatorOnly, IERC
     }
 
     /// @notice 판정 규칙을 누구나 다시 계산해 볼 수 있게 (VRF 난수 → 결과 검증용)
+    /// @notice 모든 주소를 합친 오늘(UTC) 판 수와 한도
+    function globalPlayInfo() external view returns (uint32 playsToday, uint32 limit) {
+        Global memory gl = s_global;
+        // forge-lint: disable-next-line(unsafe-typecast, block-timestamp) play()와 같은 일 단위
+        playsToday = gl.day == uint32(block.timestamp / 1 days) ? gl.playsToday : 0;
+        return (playsToday, gl.limit);
+    }
+
+    function globalDailyLimit() external view returns (uint32) {
+        return s_global.limit;
+    }
+
     function previewJudge(uint16 pity, uint256[3] calldata words)
         external
         pure
@@ -287,6 +322,12 @@ contract PenguinClaw is ERC721, ERC721Burnable, VRFConsumerCoordinatorOnly, IERC
     }
 
     /// @notice 앞으로의 요청에만 적용된다 (판정 규칙과 무관)
+    /// @notice 모든 주소를 합친 하루 한도. 0이면 전체 멈춤 (진행 중인 판은 그대로 판정됨)
+    function setGlobalDailyLimit(uint32 limit) external onlyOwner {
+        s_global.limit = limit;
+        emit GlobalDailyLimitChanged(limit);
+    }
+
     function setSubscriptionId(uint256 subscriptionId_) external onlyOwner {
         subscriptionId = subscriptionId_;
         emit SubscriptionChanged(subscriptionId_);

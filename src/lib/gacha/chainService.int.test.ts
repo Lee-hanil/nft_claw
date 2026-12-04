@@ -179,6 +179,21 @@ describe.skipIf(!ready)("ChainGachaService (anvil)", { timeout: 60_000 }, () => 
     }
   });
 
+  it("전체 합산 한도: 다른 주소라도 모두 합쳐 다 차면 limit, 상태에 global이 보인다", async () => {
+    const small = await deployLocal({ rpcUrl, dailyLimit: 50, globalDailyLimit: 1 });
+    const f = startFulfiller({ rpcUrl, coordinator: small.coordinator, claw: small.claw, mine: true, pollMs: 50 });
+    try {
+      const cfg: ChainConfig = { ...config(), address: small.claw, fromBlock: small.fromBlock };
+      await service({ cfg }).pull();
+      const other = keyWallet(privateKeyToAccount(ANVIL_KEYS[2]), foundry, rpcUrl);
+      const s = await service({ cfg, wallet: other }).load();
+      expect(s.chain).toMatchObject({ daily: { used: 0, limit: 50 }, global: { used: 1, limit: 1 } });
+      await expect(service({ cfg, wallet: other }).pull()).rejects.toMatchObject({ code: "limit" });
+    } finally {
+      f.stop();
+    }
+  });
+
   it("지갑이 연결되지 않았으면 빈 상태 + 연결 필요", async () => {
     const none: WalletAdapter = { ...keyWallet(player, foundry, rpcUrl), getAccount: async () => null as Address | null };
     const s = await service({ wallet: none }).load();
