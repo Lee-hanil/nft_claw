@@ -174,7 +174,7 @@ src/components/
 
 ```
 contracts/
-  src/PenguinClaw.sol               ERC-721 + ERC-5192 + VRF 컨슈머. play / 콜백 / 조회 / 운영자
+  src/PenguinClaw.sol               ERC-721 + ERC-5192 + ERC-4906 + VRF 컨슈머. play / 콜백 / 조회 / 운영자
   src/VRFConsumerCoordinatorOnly.sol  VRF 컨슈머 부모. Chainlink VRFConsumerBaseV2Plus와 같고 setCoordinator만 코디네이터 전용
   src/ClawRules.sol                 판정 규칙 (순수 함수, engine.ts와 같은 규칙)
   src/PenguinDna.sol                DNA → 특성 인덱스 (decode.ts와 같은 결과)
@@ -270,6 +270,7 @@ forge script script/Deploy.s.sol --rpc-url $SEPOLIA_RPC_URL --broadcast \
 배포할 때 `IMAGE_BASE_URI=https://<도메인>/api/penguin/`을 주면 스크립트가 `setImageBaseURI`까지 부릅니다.
 (나중에 바꿀 때는 운영자가 `setImageBaseURI`를 직접 호출)
 주소에 `"`, `\`, 제어문자가 있으면 `InvalidImageBaseURI`로 거절합니다 (`tokenURI` JSON에 그대로 들어가므로. URL에서는 `%22`처럼 인코딩해서 쓰면 됨).
+바꾸면 지금까지 민팅된 범위에 ERC-4906 `BatchMetadataUpdate(1, totalMinted)`를 내보내 마켓이 메타데이터를 다시 읽게 합니다 (민팅 전이면 생략).
 
 ### 펭귄 이미지 API
 

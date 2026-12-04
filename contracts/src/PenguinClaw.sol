@@ -3,6 +3,9 @@ pragma solidity 0.8.30;
 
 import {ERC721} from "@openzeppelin/contracts/token/ERC721/ERC721.sol";
 import {ERC721Burnable} from "@openzeppelin/contracts/token/ERC721/extensions/ERC721Burnable.sol";
+import {IERC165} from "@openzeppelin/contracts/interfaces/IERC165.sol";
+import {IERC721} from "@openzeppelin/contracts/interfaces/IERC721.sol";
+import {IERC4906} from "@openzeppelin/contracts/interfaces/IERC4906.sol";
 import {Base64} from "@openzeppelin/contracts/utils/Base64.sol";
 import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";
 import {VRFV2PlusClient} from "@chainlink/contracts/src/v0.8/vrf/dev/libraries/VRFV2PlusClient.sol";
@@ -18,7 +21,7 @@ import {IERC5192} from "./interfaces/IERC5192.sol";
 /// @dev 결과를 보고 되돌리는 공격에 대한 설계는 README "온체인 구조" 참고.
 ///      핵심: play() 트랜잭션 안에는 결과가 없고, 콜백은 외부 호출을 하지 않으며(_mint) 절대 revert하지 않는다.
 ///      운영자도 코디네이터를 바꿀 수 없다 (VRFConsumerCoordinatorOnly). 바꾸면 난수를 직접 넣을 수 있기 때문.
-contract PenguinClaw is ERC721, ERC721Burnable, VRFConsumerCoordinatorOnly, IERC5192 {
+contract PenguinClaw is ERC721, ERC721Burnable, VRFConsumerCoordinatorOnly, IERC5192, IERC4906 {
     using Strings for uint256;
 
     // ── 오류·이벤트 ───────────────────────────────────────────
@@ -248,8 +251,12 @@ contract PenguinClaw is ERC721, ERC721Burnable, VRFConsumerCoordinatorOnly, IERC
         return string.concat("data:application/json;base64,", Base64.encode(bytes(json)));
     }
 
-    function supportsInterface(bytes4 interfaceId) public view override returns (bool) {
-        return interfaceId == type(IERC5192).interfaceId || super.supportsInterface(interfaceId);
+    /// @dev ERC-4906은 이벤트만 있는 표준이라 ID가 함수에서 나오지 않고 0x49064906으로 정해져 있다 (EIP-4906)
+    bytes4 private constant ERC4906_INTERFACE_ID = 0x49064906;
+
+    function supportsInterface(bytes4 interfaceId) public view override(ERC721, IERC165) returns (bool) {
+        return interfaceId == type(IERC5192).interfaceId || interfaceId == ERC4906_INTERFACE_ID
+            || super.supportsInterface(interfaceId);
     }
 
     // ── 소울바운드 ────────────────────────────────────────────
@@ -263,11 +270,11 @@ contract PenguinClaw is ERC721, ERC721Burnable, VRFConsumerCoordinatorOnly, IERC
     }
 
     /// @dev 옮길 수 없는 토큰이라 승인도 받지 않는다 (소각은 주인만)
-    function approve(address, uint256) public pure override {
+    function approve(address, uint256) public pure override(ERC721, IERC721) {
         revert Soulbound();
     }
 
-    function setApprovalForAll(address, bool) public pure override {
+    function setApprovalForAll(address, bool) public pure override(ERC721, IERC721) {
         revert Soulbound();
     }
 
@@ -302,6 +309,10 @@ contract PenguinClaw is ERC721, ERC721Burnable, VRFConsumerCoordinatorOnly, IERC
         }
         imageBaseURI = uri;
         emit ImageBaseURIChanged(uri);
+        // 이미지 주소는 tokenURI JSON의 image 필드라, 바뀌면 지금까지 민팅된 토큰의 메타데이터가 모두 바뀐다 (ERC-4906).
+        // 소각된 번호가 범위에 섞여도 마켓은 그 토큰을 못 읽고 넘어갈 뿐이다. 앞으로 민팅될 토큰은 처음부터 새 주소를 쓴다
+        uint256 minted = totalMinted;
+        if (minted != 0) emit BatchMetadataUpdate(1, minted);
     }
 
     /// @notice 콜백이 STUCK_AFTER가 지나도 오지 않은 판을 무효 처리해 그 주소가 다시 플레이할 수 있게 한다.

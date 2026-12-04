@@ -2,7 +2,9 @@
 pragma solidity 0.8.30;
 
 import {IERC721Errors} from "@openzeppelin/contracts/interfaces/draft-IERC6093.sol";
+import {IERC4906} from "@openzeppelin/contracts/interfaces/IERC4906.sol";
 import {Base64} from "@openzeppelin/contracts/utils/Base64.sol";
+import {Vm} from "forge-std/Vm.sol";
 import {PenguinClaw} from "../src/PenguinClaw.sol";
 import {PenguinTraits} from "../src/generated/PenguinTraits.sol";
 import {BaseTest} from "./Base.t.sol";
@@ -227,6 +229,7 @@ contract PenguinClawTest is BaseTest {
         assertTrue(claw.supportsInterface(0x80ac58cd), "ERC-721");
         assertTrue(claw.supportsInterface(0x5b5e139f), "ERC-721 Metadata");
         assertTrue(claw.supportsInterface(0x01ffc9a7), "ERC-165");
+        assertTrue(claw.supportsInterface(0x49064906), "ERC-4906");
         assertFalse(claw.supportsInterface(0xffffffff));
     }
 
@@ -256,6 +259,36 @@ contract PenguinClawTest is BaseTest {
             unicode'{"name":"펭귄 #1","image":"https://example.test/penguin/1","attributes":[', attrs, "]}"
         );
         assertEq(claw.tokenURI(1), string.concat("data:application/json;base64,", Base64.encode(bytes(json))));
+    }
+
+    /// 3-13: 이미지 주소가 바뀌면 민팅된 범위 전체에 ERC-4906 BatchMetadataUpdate
+    function test_setImageBaseURI_emitsBatchMetadataUpdate() public {
+        address owner = claw.owner();
+        _playAndFulfill(alice, CATCH, COMMON, 1);
+        _playAndFulfill(bob, CATCH, RARE, 2);
+        assertEq(claw.totalMinted(), 2);
+
+        vm.expectEmit(address(claw));
+        emit IERC4906.BatchMetadataUpdate(1, 2);
+        vm.prank(owner);
+        claw.setImageBaseURI("https://example.test/penguin/");
+
+        // 소각해도 범위는 민팅된 번호 끝까지 (빈 번호는 마켓이 건너뛴다)
+        vm.prank(alice);
+        claw.burn(1);
+        vm.expectEmit(address(claw));
+        emit IERC4906.BatchMetadataUpdate(1, 2);
+        vm.prank(owner);
+        claw.setImageBaseURI("https://example.test/v2/");
+    }
+
+    function test_setImageBaseURI_noBatchUpdateBeforeAnyMint() public {
+        vm.recordLogs();
+        vm.prank(claw.owner());
+        claw.setImageBaseURI("https://example.test/penguin/");
+        Vm.Log[] memory logs = vm.getRecordedLogs();
+        assertEq(logs.length, 1, unicode"ImageBaseURIChanged만");
+        assertEq(logs[0].topics[0], PenguinClaw.ImageBaseURIChanged.selector);
     }
 
     /// 3-14: JSON을 깨는 문자가 든 이미지 주소는 설정할 수 없다 (tokenURI JSON이 늘 유효)
