@@ -15,7 +15,7 @@ import { createChainGachaService } from "./chainService";
 import { GachaError } from "./errors";
 import { nextPending, visibleState } from "./reveal";
 import type { GachaService, PullResult } from "./service";
-import type { PullProgress } from "./types";
+import type { GachaState, PullProgress } from "./types";
 
 const ready = !!findAnvil() && existsSync("contracts/out/PenguinClaw.sol/PenguinClaw.json");
 
@@ -121,6 +121,26 @@ describe.skipIf(!ready)("ChainGachaService (anvil)", { timeout: 60_000 }, () => 
     const resumed = await service({ storage }).resumePull();
     expect(resumed).not.toBeNull();
     expect(await service({ storage }).resumePull()).toBeNull();
+  });
+
+  it("play 영수증이 오면 결과 전에 오늘 n판을 올려 알린다 (천장·판 수는 그대로)", async () => {
+    const svc = service({ timeoutMs: 800 });
+    const before = await svc.load();
+    const seen: GachaState[] = [];
+    const off = svc.subscribe((s) => seen.push(s));
+    fulfiller.control.paused = true;
+    try {
+      await expect(svc.pull()).rejects.toMatchObject({ code: "timeout" });
+      const early = seen.find((s) => s.chain!.daily.used === before.chain!.daily.used + 1);
+      expect(early).toBeDefined();
+      expect(early!.pityCount).toBe(before.pityCount);
+      expect(early!.totalPulls).toBe(before.totalPulls);
+      expect(early!.collection.length).toBe(before.collection.length);
+    } finally {
+      off();
+      fulfiller.control.paused = false;
+    }
+    expect(await svc.resumePull()).not.toBeNull();
   });
 
   it("저장값이 없는 기기에서도 기다리는 판을 체인에서 찾아 이어 받는다", async () => {

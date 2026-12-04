@@ -209,6 +209,14 @@ export function createChainGachaService({
     }
   }
 
+  // subscribe한 화면들. play 영수증이 오면 바로 새 상태를 보낸다 (오늘 n판이 결과 전에 오르도록)
+  const listeners = new Set<(state: GachaState) => void>();
+  const notify = () =>
+    snapshot().then(
+      (s) => listeners.forEach((l) => l(s)),
+      () => {},
+    );
+
   const requireAccount = async () => {
     const account = await wallet.getAccount();
     if (!account) throw new GachaError("unknown", "지갑을 연결해 주세요");
@@ -237,6 +245,8 @@ export function createChainGachaService({
       aw.requestId = String(req.args.requestId);
       aw.block = String(receipt.blockNumber);
       save();
+      // 컨트랙트의 playsToday는 이미 올라갔다. 천장·판 수·토큰은 awaiting이라 결과 전까지 숨겨진다
+      await notify();
     }
 
     const requestId = BigInt(aw.requestId);
@@ -384,10 +394,12 @@ export function createChainGachaService({
 
     subscribe(onChange) {
       const refresh = () => snapshot().then(onChange, () => {});
+      listeners.add(onChange);
       const off = wallet.onChange(refresh);
       // 날짜가 바뀌어 한도가 풀리거나, 다른 기기에서 플레이한 것을 반영
       const timer = setInterval(refresh, 20_000);
       return () => {
+        listeners.delete(onChange);
         off();
         clearInterval(timer);
       };
