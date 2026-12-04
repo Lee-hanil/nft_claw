@@ -5,6 +5,7 @@ import { readChainConfig, tokenUrl } from "@/lib/chain/config";
 import { injectedWallet } from "@/lib/chain/wallet";
 import { createChainGachaService } from "@/lib/gacha/chainService";
 import { getRates } from "@/lib/gacha/config";
+import { IS_DEV_BUILD, pickMode } from "@/lib/gacha/mode";
 import { type GachaError, toGachaError } from "@/lib/gacha/errors";
 import { nextPending, visibleState } from "@/lib/gacha/reveal";
 import { createLocalGachaService, type GachaService, type PullResult } from "@/lib/gacha/service";
@@ -20,15 +21,11 @@ import { PrizeReveal } from "./PrizeReveal";
 
 const BULBS = 22;
 
-/**
- * 컨트랙트 주소가 설정돼 있으면 체인 모드, 아니면 로컬 모드.
- * ?debug=1(개발자 모드)·?local=1은 항상 로컬
- */
+/** 모드 판단은 pickMode (?debug=1은 개발 빌드에서만) */
 function createService(): { debug: boolean; onChain: boolean; service: GachaService } {
-  const params = new URLSearchParams(location.search);
-  const debug = params.get("debug") === "1";
   const config = readChainConfig();
-  if (config && !debug && params.get("local") !== "1") {
+  const { debug, onChain } = pickMode({ search: location.search, hasChainConfig: !!config, devBuild: IS_DEV_BUILD });
+  if (config && onChain) {
     return { debug, onChain: true, service: createChainGachaService({ config, wallet: injectedWallet() }) };
   }
   // 개발자 모드는 체인처럼 응답을 조금 늦춰 진행 단계·재시도 화면을 볼 수 있게 한다

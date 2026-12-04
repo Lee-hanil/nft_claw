@@ -5,7 +5,7 @@
  * 구현은 두 가지:
  * - LocalGachaService (이 파일): localStorage, 브라우저에서 판정. 개발·연출 확인용
  * - ChainGachaService (chainService.ts): PenguinClaw 컨트랙트. 판정은 VRF 콜백 안에서
- * 화면(Game.tsx)은 NEXT_PUBLIC_CLAW_ADDRESS가 있으면 체인, 없거나 ?debug=1이면 로컬을 쓴다.
+ * 화면(Game.tsx)은 NEXT_PUBLIC_CLAW_ADDRESS가 있으면 체인, 없거나 ?local=1·?debug=1(개발 빌드만)이면 로컬을 쓴다 (mode.ts).
  */
 import { applyOutcome, isPityPull, resolvePull, type Rng } from "./engine";
 import { GachaError } from "./errors";

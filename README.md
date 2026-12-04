@@ -5,7 +5,7 @@
 
 | 모드 | 언제 | 판정 | 저장 |
 | --- | --- | --- | --- |
-| 로컬 | `NEXT_PUBLIC_CLAW_ADDRESS`가 없을 때, 또는 `?debug=1`·`?local=1` | 브라우저 | localStorage |
+| 로컬 | `NEXT_PUBLIC_CLAW_ADDRESS`가 없을 때, 또는 `?local=1`·`?debug=1`(개발 빌드만) | 브라우저 | localStorage |
 | 체인 | 컨트랙트 주소가 있을 때 | PenguinClaw 컨트랙트의 Chainlink VRF v2.5 콜백 | 지갑의 NFT (소울바운드) |
 
 > 배포 전입니다. 남은 할 일과 배포 순서는 [TODO.md](TODO.md)
@@ -19,7 +19,7 @@ npm install
 npm run dev          # http://localhost:3000
 ```
 
-- 개발자 모드: http://localhost:3000/?debug=1 (항상 로컬 모드, 진행 단계·실패 화면 확인용)
+- 개발자 모드: http://localhost:3000/?debug=1 (항상 로컬 모드, 진행 단계·실패 화면 확인용). `npm run dev`에서만 켜지고, `next build`로 만든 배포본에서는 무시됩니다
 - 체인 모드: `.env.example`을 `.env.local`로 복사해 컨트랙트 주소를 넣습니다
 - 로컬 체인으로 체인 모드 해 보기: `npm run chain:local` → 출력된 값을 `.env.local`에 넣고 `npm run dev`
   (anvil + VRF Mock + PenguinClaw를 띄우고, 실제 VRF 노드처럼 3블록 뒤 난수를 보내는 응답기까지 실행)
