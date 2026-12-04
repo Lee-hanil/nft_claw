@@ -172,7 +172,8 @@ src/components/
 
 ```
 contracts/
-  src/PenguinClaw.sol               ERC-721 + ERC-5192 + VRFConsumerBaseV2Plus. play / 콜백 / 조회 / 운영자
+  src/PenguinClaw.sol               ERC-721 + ERC-5192 + VRF 컨슈머. play / 콜백 / 조회 / 운영자
+  src/VRFConsumerCoordinatorOnly.sol  VRF 컨슈머 부모. Chainlink VRFConsumerBaseV2Plus와 같고 setCoordinator만 코디네이터 전용
   src/ClawRules.sol                 판정 규칙 (순수 함수, engine.ts와 같은 규칙)
   src/PenguinDna.sol                DNA → 특성 인덱스 (decode.ts와 같은 결과)
   src/generated/PenguinTraits.sol   특성 가중치·이름 (traits.ts에서 생성, 직접 고치지 않음)
@@ -191,8 +192,11 @@ contracts/
 | `burn(tokenId)` | 토큰 주인 | 소각 |
 | `setDailyLimit` / `setSubscriptionId` / `setCallbackGasLimit` / `setImageBaseURI` | 운영자 | 설정 (판정 규칙은 못 바꿈) |
 | `clearStuckPlay(player)` | 운영자 | 1시간 넘게 콜백이 안 온 판을 무효 처리 |
+| `setCoordinator(addr)` | **코디네이터만** (운영자 불가) | 코디네이터 이전. Chainlink `VRFCoordinatorV2_5.migrate()`가 구독의 컨슈머마다 직접 부른다. 운영자가 부르면 `OnlyCoordinatorCanMigrate` |
 
 운영자 권한은 Chainlink `ConfirmedOwner`(2단계 소유권 이전)를 씁니다.
+
+**코디네이터는 운영자가 바꿀 수 없습니다.** Chainlink `VRFConsumerBaseV2Plus`는 owner도 `setCoordinator`를 부를 수 있어서, 운영자가 코디네이터를 자기 주소로 바꾼 뒤 `rawFulfillRandomWords`로 원하는 난수(예: 전설)를 직접 넣을 수 있었습니다. 원본 함수가 `virtual`이 아니라서 같은 모양의 부모 `VRFConsumerCoordinatorOnly`를 두고 `setCoordinator`만 코디네이터 전용으로 바꿨습니다. 코디네이터 이전은 구독 주인이 `migrate(subId, 새 코디네이터)`를 부르면 코디네이터가 컨슈머의 `setCoordinator`를 부르는 방식이라 그대로 됩니다 (새 코디네이터는 Chainlink가 등록한 것만, 구독에 대기 중인 요청이 없어야 함. lib `VRFCoordinatorV2_5.sol`의 `migrate`). 이 절차는 공식 문서에는 없어서, 다음 VRF 버전이 재배포를 요구하면 재배포해야 합니다 (v2 → v2.5는 재배포였음).
 
 ### "결과를 보고 되돌리는" 공격이 안 통하는 이유
 
@@ -204,10 +208,11 @@ contracts/
 | **콜백 트랜잭션을 멤풀에서 보고 끼어들기.** 난수가 담긴 콜백 트랜잭션은 블록에 들어가기 전에 보입니다 | 요청 뒤에는 결과를 바꿀 행동이 없습니다. 취소·환불 함수가 없고, 판이 진행 중이면 `play()`도 revert합니다 (주소당 요청 하나) | 요청 후 입력 받지 않기 |
 | **좋은 결과만 골라 가져가기** (2단계 claim 방식의 약점) | 콜백이 천장·판 수 갱신과 민팅을 한 번에 합니다. 가져가지 않을 선택지가 없습니다 | 콜백에서 상태 전부 반영 |
 | **운영자가 중간에 확률 변경** | 확률·천장이 `constant` | 상수 |
+| **운영자가 코디네이터를 자기 주소로 바꾸고 난수를 직접 넣기** | `setCoordinator`는 현재 코디네이터만 부를 수 있습니다. 운영자는 `OnlyCoordinatorCanMigrate`, 직접 넣기는 `OnlyCoordinatorCanFulfill` | `VRFConsumerCoordinatorOnly` |
 | **체인 재편성(reorg)으로 요청을 다시 쓰기** | `requestConfirmations` 블록이 지난 뒤에 응답합니다 | 네트워크 최솟값(Sepolia 3) |
 | **운영자가 멤풀의 콜백을 보고 판을 무효 처리** | `clearStuckPlay`는 요청 후 1시간이 지나야 쓸 수 있습니다. 정상 콜백은 몇 분 안에 옵니다 | 대기 시간 |
 
-각 공격은 `contracts/test/Attacks.t.sol`에서 재현해 막히는 것을 확인합니다 (같은 트랜잭션에서 엿보기, 받기 거부로 콜백 실패시키기, 코디네이터 사칭, 기다리는 중 다시 요청).
+각 공격은 `contracts/test/Attacks.t.sol`에서 재현해 막히는 것을 확인합니다 (같은 트랜잭션에서 엿보기, 받기 거부로 콜백 실패시키기, 코디네이터 사칭, 기다리는 중 다시 요청, 운영자의 코디네이터 바꿔치기).
 
 `prevrandao`를 쓰지 않는 이유는 `src/lib/dna/generate.ts` 주석에도 남겨 두었습니다.
 
@@ -216,7 +221,7 @@ contracts/
 - **여러 지갑으로 무료 뽑기 반복(시빌).** 공정성 문제는 아니지만, VRF 요청마다 운영자 구독의 LINK가 듭니다. 주소당 하루 50판으로 한 지갑의 양은 묶었지만 지갑 수는 막지 못합니다. 구독 잔액을 지켜보고, 필요하면 `setDailyLimit(0)`으로 멈춥니다.
 - **콜백이 실패하면 그 주소의 판이 멈춥니다** (`inFlightRequest`가 안 풀림). 콜백 가스를 측정해 여유 있게 잡았습니다 (최악 약 139k, 기본 300k). 그래도 멈추면 운영자가 1시간 뒤 `clearStuckPlay`로 그 판을 **무효** 처리합니다. 천장·판 수는 그대로이고, 오늘 한도에서 쓴 1판은 돌려주지 않습니다. 늦게 온 콜백은 무시됩니다. 다시 요청하는 방식은 결과를 고르게 되므로 쓰지 않습니다.
 - **기다림.** Sepolia 블록은 약 12초이고, 확인 블록 수만큼 기다린 뒤 응답이 옵니다. 그래서 30초~1분 정도는 집게가 흔들리며 기다리고, 그보다 늦으면 timeout → [결과 확인]으로 넘어갑니다 (이미 구현됨).
-- **운영자 신뢰.** 운영자는 판정 규칙을 바꿀 수 없지만, 하루 한도를 0으로 하거나 구독을 바꿔 서비스를 멈출 수는 있습니다.
+- **운영자 신뢰.** 운영자는 확률·천장(상수)도, 판정에 들어가는 난수(코디네이터 고정)도 바꿀 수 없습니다. 할 수 있는 일은 서비스를 멈추는 쪽입니다: 하루 한도를 0으로, 구독을 바꾸거나 비워 콜백이 안 오게, 멈춘 판을 1시간 뒤 무효 처리. 무효 처리된 판은 같은 난수로 다시 판정되지 않으므로, VRF 노드가 결과를 보고 콜백을 보내지 않는 경우에만 운영자와 짜고 다시 뽑는 효과가 납니다 (Chainlink 노드를 믿는다는 전제). 이미지(`setImageBaseURI`)는 바꿀 수 있지만 등급·DNA·특성은 `tokenURI`에 온체인으로 남습니다.
 
 ### 프론트 연결
 
