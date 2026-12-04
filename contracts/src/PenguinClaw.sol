@@ -5,10 +5,10 @@ import {ERC721} from "@openzeppelin/contracts/token/ERC721/ERC721.sol";
 import {ERC721Burnable} from "@openzeppelin/contracts/token/ERC721/extensions/ERC721Burnable.sol";
 import {Base64} from "@openzeppelin/contracts/utils/Base64.sol";
 import {Strings} from "@openzeppelin/contracts/utils/Strings.sol";
-import {VRFConsumerBaseV2Plus} from "@chainlink/contracts/src/v0.8/vrf/dev/VRFConsumerBaseV2Plus.sol";
 import {VRFV2PlusClient} from "@chainlink/contracts/src/v0.8/vrf/dev/libraries/VRFV2PlusClient.sol";
 import {ClawRules} from "./ClawRules.sol";
 import {PenguinDna} from "./PenguinDna.sol";
+import {VRFConsumerCoordinatorOnly} from "./VRFConsumerCoordinatorOnly.sol";
 import {PenguinTraits} from "./generated/PenguinTraits.sol";
 import {IERC5192} from "./interfaces/IERC5192.sol";
 
@@ -17,7 +17,8 @@ import {IERC5192} from "./interfaces/IERC5192.sol";
 ///         토큰은 전송할 수 없다 (ERC-5192 소울바운드). 소각은 주인만 할 수 있다.
 /// @dev 결과를 보고 되돌리는 공격에 대한 설계는 README "온체인 구조" 참고.
 ///      핵심: play() 트랜잭션 안에는 결과가 없고, 콜백은 외부 호출을 하지 않으며(_mint) 절대 revert하지 않는다.
-contract PenguinClaw is ERC721, ERC721Burnable, VRFConsumerBaseV2Plus, IERC5192 {
+///      운영자도 코디네이터를 바꿀 수 없다 (VRFConsumerCoordinatorOnly). 바꾸면 난수를 직접 넣을 수 있기 때문.
+contract PenguinClaw is ERC721, ERC721Burnable, VRFConsumerCoordinatorOnly, IERC5192 {
     using Strings for uint256;
 
     // ── 오류·이벤트 ───────────────────────────────────────────
@@ -92,7 +93,7 @@ contract PenguinClaw is ERC721, ERC721Burnable, VRFConsumerBaseV2Plus, IERC5192 
         uint32 callbackGasLimit_,
         bool nativePayment_,
         uint16 dailyLimit_
-    ) ERC721(unicode"NFT 인형뽑기 펭귄", "CLAWPENG") VRFConsumerBaseV2Plus(vrfCoordinator) {
+    ) ERC721(unicode"NFT 인형뽑기 펭귄", "CLAWPENG") VRFConsumerCoordinatorOnly(vrfCoordinator) {
         if (callbackGasLimit_ < MIN_CALLBACK_GAS) revert CallbackGasTooLow(MIN_CALLBACK_GAS);
         keyHash = keyHash_;
         subscriptionId = subscriptionId_;

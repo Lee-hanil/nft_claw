@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.30;
 
-import {VRFConsumerBaseV2Plus} from "@chainlink/contracts/src/v0.8/vrf/dev/VRFConsumerBaseV2Plus.sol";
 import {PenguinClaw} from "../src/PenguinClaw.sol";
+import {VRFConsumerCoordinatorOnly} from "../src/VRFConsumerCoordinatorOnly.sol";
 import {BaseTest} from "./Base.t.sol";
 
 /// 같은 트랜잭션에서 결과를 보고 마음에 안 들면 되돌리려는 공격 컨트랙트
@@ -70,7 +70,7 @@ contract AttacksTest is BaseTest {
         uint256[] memory words = new uint256[](3);
         vm.prank(alice);
         vm.expectRevert(
-            abi.encodeWithSelector(VRFConsumerBaseV2Plus.OnlyCoordinatorCanFulfill.selector, alice, address(vrf))
+            abi.encodeWithSelector(VRFConsumerCoordinatorOnly.OnlyCoordinatorCanFulfill.selector, alice, address(vrf))
         );
         claw.rawFulfillRandomWords(id, words);
     }
@@ -87,21 +87,56 @@ contract AttacksTest is BaseTest {
         claw.clearStuckPlay(alice);
     }
 
-    /// 운영자가 코디네이터를 자기 주소로 바꾸고 난수를 직접 넣어 결과를 고른다 (docs/review-2026-12.md 2-5)
-    /// 지금 코드에서는 공격이 성공한다. setCoordinator를 막은 뒤 revert 확인으로 바꾼다
-    function test_ownerSwapsCoordinator_picksResult() public {
+    /// 운영자가 코디네이터를 자기 주소로 바꾸고 난수를 직접 넣어 결과를 고르려는 공격 (docs/review-2026-12.md 2-5)
+    function test_ownerCannotSwapCoordinator_toPickResult() public {
         address op = claw.owner();
         uint256 id = _play(op);
         uint256[] memory words = new uint256[](3);
         (words[0], words[1], words[2]) = (CATCH, LEGEND, 1234);
 
         vm.startPrank(op);
+        vm.expectRevert(
+            abi.encodeWithSelector(VRFConsumerCoordinatorOnly.OnlyCoordinatorCanMigrate.selector, op, address(vrf))
+        );
         claw.setCoordinator(op);
+        // 코디네이터가 그대로라 직접 넣는 것도 막힌다
+        vm.expectRevert(
+            abi.encodeWithSelector(VRFConsumerCoordinatorOnly.OnlyCoordinatorCanFulfill.selector, op, address(vrf))
+        );
         claw.rawFulfillRandomWords(id, words);
         vm.stopPrank();
 
-        assertEq(claw.ownerOf(1), op);
-        assertEq(claw.gradeOf(1), 2, unicode"운영자가 고른 전설");
-        assertEq(claw.dnaOf(1), 1234);
+        assertEq(address(claw.s_vrfCoordinator()), address(vrf));
+        assertEq(claw.totalMinted(), 0);
+        (,,,, uint256 pending) = claw.playerInfo(op);
+        assertEq(pending, id, unicode"판은 진짜 코디네이터의 콜백을 그대로 기다린다");
+    }
+
+    /// 코디네이터 이전(VRFCoordinatorV2_5.migrate)은 코디네이터가 컨슈머의 setCoordinator를 직접 부르므로 그대로 된다
+    function test_coordinatorCanMigrate_thenOnlyNewCoordinatorFulfills() public {
+        address next = makeAddr("nextCoordinator");
+        vm.prank(address(vrf));
+        claw.setCoordinator(next);
+        assertEq(address(claw.s_vrfCoordinator()), next);
+
+        uint256[] memory words = new uint256[](3);
+        vm.prank(address(vrf));
+        vm.expectRevert(
+            abi.encodeWithSelector(VRFConsumerCoordinatorOnly.OnlyCoordinatorCanFulfill.selector, address(vrf), next)
+        );
+        claw.rawFulfillRandomWords(1, words);
+
+        // 이전된 뒤에도 owner는 못 바꾼다
+        vm.prank(claw.owner());
+        vm.expectRevert(
+            abi.encodeWithSelector(VRFConsumerCoordinatorOnly.OnlyCoordinatorCanMigrate.selector, claw.owner(), next)
+        );
+        claw.setCoordinator(address(vrf));
+    }
+
+    function test_setCoordinator_rejectsZeroAddress() public {
+        vm.prank(address(vrf));
+        vm.expectRevert(VRFConsumerCoordinatorOnly.ZeroAddress.selector);
+        claw.setCoordinator(address(0));
     }
 }

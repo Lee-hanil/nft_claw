@@ -1241,15 +1241,10 @@ export const penguinClawAbi = [
   },
   {
     "type": "error",
-    "name": "OnlyOwnerOrCoordinator",
+    "name": "OnlyCoordinatorCanMigrate",
     "inputs": [
       {
         "name": "have",
-        "type": "address",
-        "internalType": "address"
-      },
-      {
-        "name": "owner",
         "type": "address",
         "internalType": "address"
       },
