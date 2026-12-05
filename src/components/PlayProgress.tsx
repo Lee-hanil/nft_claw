@@ -17,7 +17,7 @@ export type ProgressView = {
 export const mergeProgress = (prev: ProgressView | null, p: PullProgress): ProgressView => ({ ...prev, ...p });
 
 const STEPS = [
-  { key: "sent", label: "전송됨" },
+  { key: "sent", label: "트랜잭션" },
   { key: "confirming", label: "블록 확인" },
   { key: "fulfilled", label: "난수 도착" },
   { key: "revealed", label: "공개" },
@@ -64,7 +64,7 @@ export function PlayProgressCompact({ progress }: { progress: ProgressView }) {
   );
 }
 
-/** 전송됨 → 블록 확인 → 난수 도착 → 공개. 기계 아래 전광판처럼 보인다 */
+/** 트랜잭션(서명 대기 → 접수) → 블록 확인 → 난수 도착 → 공개. 기계 아래 전광판처럼 보인다 */
 export function PlayProgress({ progress, explorer }: { progress: ProgressView; explorer: string | null }) {
   const at = ORDER[progress.stage];
   const current = STEPS[Math.max(0, at)];
