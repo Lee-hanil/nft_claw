@@ -3,6 +3,7 @@ import { TRAIT_PARTS, TRAIT_RARITY_LABEL } from "@/lib/dna/traits";
 import type { OwnedPenguin, Rarity } from "@/lib/gacha/types";
 import { NftCardThumb, TRAIT_RARITY_BG } from "./NftCard";
 import { TraitPreview } from "./PenguinArt";
+import { ProjectInfo } from "./ProjectInfo";
 
 const SHOW_MAX = 120;
 
@@ -115,6 +116,8 @@ export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpe
             })}
           </div>
         </div>
+
+        <ProjectInfo onChain={!!onChain} />
 
         <div className="mt-24 flex flex-wrap items-end justify-between gap-6">
           <p className="font-display text-[clamp(56px,12vw,180px)] leading-[0.85] tracking-[-0.03em] text-cabinet">NFT 인형뽑기</p>
