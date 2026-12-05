@@ -90,7 +90,8 @@ export function PrizeReveal({ owned, replay, onRevealed, onClose, tokenLink }: P
       }`}
       role="dialog"
       aria-modal="true"
-      aria-label={`${RARITY_LABEL[r]} ${name} 획득`}
+      // 뒤집기 전에 등급·이름을 읽어 주면 결과가 미리 드러난다
+      aria-label={flipped || replay ? `${RARITY_LABEL[r]} ${name} 획득` : "카드 공개"}
       onClick={(e) => (e.target as HTMLElement).dataset.backdrop && flipped && onClose()}
       data-backdrop="1"
     >
@@ -109,6 +110,10 @@ export function PrizeReveal({ owned, replay, onRevealed, onClose, tokenLink }: P
       )}
 
       <div data-backdrop="1" className="flex min-h-full flex-col items-center justify-center px-4 py-16">
+      {/* 뒤집은 뒤에 결과를 읽어 준다 (창 이름은 이미 읽힌 뒤라 바뀌어도 다시 읽지 않는다) */}
+      <p className="sr-only" role="status">
+        {flipped && !replay ? `${RARITY_LABEL[r]} ${name} 획득` : ""}
+      </p>
       {!flipped && (
         <p className="relative z-10 mb-5 font-display text-[clamp(28px,5vw,48px)] leading-none text-cream">
           {r === "legendary" ? "…뭔가 이상하다" : r === "rare" ? "두근두근" : "무엇이 나왔을까"}
