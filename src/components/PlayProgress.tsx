@@ -8,6 +8,8 @@ export type ProgressView = {
   stage: PullProgress["stage"] | "revealed";
   txHash?: string;
   fulfillTxHash?: string;
+  /** VRF 요청 번호 (코디네이터가 준 값, 컨트랙트 PlayRequested 이벤트에 남는다) */
+  requestId?: string;
   confirmations?: number;
   required?: number;
   result?: "win" | "miss";
@@ -113,6 +115,14 @@ export function PlayProgress({ progress, explorer }: { progress: ProgressView; e
           );
         })}
       </ol>
+      {progress.requestId && (
+        <p className="mt-3 text-[13px] leading-snug text-cream/75">
+          VRF 요청 번호{" "}
+          <span className="font-bold tabular-nums text-cream" title={progress.requestId}>
+            {progress.requestId.length > 14 ? `${progress.requestId.slice(0, 8)}…${progress.requestId.slice(-4)}` : progress.requestId}
+          </span>
+        </p>
+      )}
       <p className="sr-only" role="status">
         {done ? "결과가 공개되었습니다" : `${current.label}: ${detail(current.key, progress)}`}
       </p>
