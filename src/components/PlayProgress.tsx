@@ -52,8 +52,9 @@ export function PlayProgressCompact({ progress }: { progress: ProgressView }) {
         return (
           <li key={s.key} className="min-w-0 text-left">
             <span className={`progress-bar progress-${state}`} />
-            <span className={`mt-1.5 block truncate text-[14px] font-extrabold leading-tight ${state === "todo" ? "text-cream/50" : ""}`}>{s.label}</span>
-            <span className={`block truncate text-[12px] leading-snug tabular-nums ${state === "todo" ? "text-cream/40" : "text-cream/80"}`}>
+            {/* 빨강 바탕에서는 cream/80이어야 4.5:1을 넘는다. 흐리게 못 하니 대기 단계는 굵기로 구분한다 */}
+            <span className={`mt-1.5 block truncate text-[14px] leading-tight ${state === "todo" ? "font-bold text-cream/80" : "font-extrabold"}`}>{s.label}</span>
+            <span className="block truncate text-[12px] leading-snug tabular-nums text-cream/80">
               {state === "todo" ? "대기" : detail(s.key, progress)}
             </span>
           </li>
@@ -98,10 +99,10 @@ export function PlayProgress({ progress, explorer }: { progress: ProgressView; e
           return (
             <li key={s.key} aria-current={state === "now" ? "step" : undefined} className="min-w-0">
               <span className={`progress-bar progress-${state}`} aria-hidden />
-              <span className={`mt-2 block truncate text-[15px] font-extrabold leading-tight ${state === "todo" ? "text-cream/45" : ""}`}>
+              <span className={`mt-2 block truncate text-[15px] font-extrabold leading-tight ${state === "todo" ? "text-cream/55" : ""}`}>
                 {s.label}
               </span>
-              <span className={`block truncate text-[13px] leading-snug tabular-nums ${state === "todo" ? "text-cream/35" : "text-cream/75"}`}>
+              <span className={`block truncate text-[13px] leading-snug tabular-nums ${state === "todo" ? "text-cream/50" : "text-cream/75"}`}>
                 {state === "todo" ? "대기" : detail(s.key, progress)}
               </span>
             </li>
