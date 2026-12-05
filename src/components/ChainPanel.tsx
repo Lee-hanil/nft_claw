@@ -103,11 +103,13 @@ export function ChainPanel({ chain, busy, onConnect, onSwitch }: Props) {
               ) : (
                 short(chain.account)
               )}{" "}
-              · {chain.networkName}
+              ·{" "}
+              {/* networkName은 이 앱이 쓰는 네트워크라, 지갑이 다른 곳에 있으면 그 이름을 붙이지 않는다 */}
+              {chain.wrongNetwork ? <span className="font-bold text-pink">다른 네트워크</span> : chain.networkName}
             </span>
             {chain.wrongNetwork && (
               <button type="button" className="dev-btn bg-marquee! text-ink-dark!" onClick={onSwitch} disabled={busy}>
-                네트워크 전환
+                {chain.networkName}로 전환
               </button>
             )}
           </>
@@ -159,7 +161,7 @@ export function ChainGate({ kind, chain, busy, onConnect, onSwitch }: { kind: Ga
         <GlassNotice
           title={`${chain.networkName}로 바꿔 주세요`}
           body="지갑이 다른 네트워크에 연결돼 있습니다."
-          action={{ label: "네트워크 전환", onClick: onSwitch, disabled: busy }}
+          action={{ label: `${chain.networkName}로 전환`, onClick: onSwitch, disabled: busy }}
         />
       );
     case "limit":
