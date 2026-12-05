@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useRef } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import type { GachaError, GachaErrorCode } from "@/lib/gacha/errors";
 import { serialLabel } from "./NftCard";
 
@@ -42,7 +42,7 @@ export function ClaimStatus({ serial, claim, onRetry }: Props) {
     <section
       aria-labelledby="claim-h"
       role={failed ? "alert" : "status"}
-      className={`w-full max-w-[440px] p-4 text-ink-dark sm:p-6 ${failed ? "bg-pink" : "bg-cream"}`}
+      className={`m-auto w-full max-w-[440px] p-4 text-ink-dark sm:p-6 ${failed ? "bg-pink" : "bg-cream"}`}
     >
       <h2 id="claim-h" className="font-display text-[clamp(22px,4.4cqw,34px)] leading-none">
         {title}
@@ -57,6 +57,9 @@ export function ClaimStatus({ serial, claim, onRetry }: Props) {
     </section>
   );
 }
+
+/** 서비스가 직접 쓴 안내(한국어)인지, 지갑·라이브러리 원문(영어)인지 */
+const ownText = (m?: string) => !!m && /[가-힣]/.test(m);
 
 interface NoticeProps {
   error: GachaError;
@@ -82,11 +85,33 @@ export function PullErrorNotice({ error, onResume, resuming, onDismiss }: Notice
     );
   }
   const dismiss = { label: "닫기", onClick: onDismiss };
+  const own = ownText(error.message);
   if (error.code === "limit") {
-    return <GlassNotice title="오늘 한도를 다 썼어요" body={REASON.limit} action={dismiss} alert autoFocus />;
+    // 서비스가 붙인 한국어 메시지면 내 한도·전체 한도가 구분된다 (컨트랙트 revert 원문은 영어)
+    return (
+      <GlassNotice
+        title={own ? error.message : "오늘 한도를 다 썼어요"}
+        body="매일 오전 9시(한국시간)에 초기화됩니다."
+        action={dismiss}
+        alert
+        autoFocus
+      />
+    );
   }
   if (error.code === "unknown" && error.message && error.message !== "unknown") {
-    return <GlassNotice title="뽑기 요청이 실패했어요" body={error.message} action={dismiss} alert autoFocus />;
+    return own ? (
+      <GlassNotice title="뽑기 요청이 실패했어요" body={error.message} action={dismiss} alert autoFocus />
+    ) : (
+      // 지갑·RPC 원문(영어)은 화면에 바로 띄우지 않고 "자세히"에 둔다
+      <GlassNotice
+        title="뽑기 요청이 실패했어요"
+        body="지갑이나 체인에서 요청을 처리하지 못했어요. 판 수와 천장은 그대로예요."
+        action={dismiss}
+        detail={error.message}
+        alert
+        autoFocus
+      />
+    );
   }
   return (
     <GlassNotice
@@ -122,14 +147,17 @@ interface GlassNoticeProps {
   alert?: boolean;
   /** 뜨자마자 버튼으로 포커스 (사용자가 방금 한 동작의 결과일 때) */
   autoFocus?: boolean;
+  /** 접어 두는 원문 (오류 메시지 등). 버튼 옆 "자세히"로 펼친다 */
+  detail?: string;
 }
 
-/** 유리창 위 안내 (지갑 연결·네트워크·하루 한도·요청 실패). 기계가 잠긴 이유와 풀 방법 */
 const linkProps = (l: NoticeLink) => (l.external ? { href: l.href, target: "_blank", rel: "noreferrer" } : { href: l.href });
 
-export function GlassNotice({ title, body, action, link, alert, autoFocus }: GlassNoticeProps) {
+/** 유리창 위 안내 (지갑 연결·네트워크·하루 한도·요청 실패). 기계가 잠긴 이유와 풀 방법 */
+export function GlassNotice({ title, body, action, link, alert, autoFocus, detail }: GlassNoticeProps) {
   const id = useId();
   const btnRef = useRef<HTMLButtonElement>(null);
+  const [showDetail, setShowDetail] = useState(false);
   useEffect(() => {
     if (autoFocus) btnRef.current?.focus();
   }, [autoFocus]);
@@ -138,28 +166,43 @@ export function GlassNotice({ title, body, action, link, alert, autoFocus }: Gla
     <section
       aria-labelledby={id}
       role={alert ? "alert" : "status"}
-      className={`w-full max-w-[440px] p-4 text-ink-dark sm:p-6 ${alert ? "bg-pink" : "bg-cream"}`}
+      // m-auto: 유리창보다 길어지면(휴대폰에서 자세히를 펼칠 때 등) 위가 잘리지 않고 스크롤된다
+      className={`m-auto w-full max-w-[440px] p-4 text-ink-dark sm:p-6 ${alert ? "bg-pink" : "bg-cream"}`}
     >
       <h2 id={id} className="font-display text-[clamp(22px,4.4cqw,34px)] leading-none">
         {title}
       </h2>
       <p className="mt-2 text-[15px] font-bold leading-snug sm:mt-3 sm:text-[16px]">{body}</p>
-      {action &&
-        ("href" in action ? (
-          <a {...linkProps(action)} className="arcade-btn arcade-btn-retry mt-3 sm:mt-5">
-            {action.label}
-          </a>
-        ) : (
-          <button
-            ref={btnRef}
-            type="button"
-            onClick={action.onClick}
-            disabled={action.disabled}
-            className="arcade-btn arcade-btn-retry mt-3 sm:mt-5"
-          >
-            {action.label}
-          </button>
-        ))}
+      {(action || detail) && (
+        <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 sm:mt-5">
+          {action &&
+            ("href" in action ? (
+              <a {...linkProps(action)} className="arcade-btn arcade-btn-retry">
+                {action.label}
+              </a>
+            ) : (
+              <button ref={btnRef} type="button" onClick={action.onClick} disabled={action.disabled} className="arcade-btn arcade-btn-retry">
+                {action.label}
+              </button>
+            ))}
+          {detail && (
+            <button
+              type="button"
+              aria-expanded={showDetail}
+              aria-controls={`${id}-detail`}
+              onClick={() => setShowDetail((v) => !v)}
+              className="min-h-11 text-[15px] font-bold underline decoration-2 underline-offset-4 hover:decoration-4"
+            >
+              {showDetail ? "접기" : "자세히"}
+            </button>
+          )}
+        </div>
+      )}
+      {detail && showDetail && (
+        <p id={`${id}-detail`} className="mt-3 max-h-28 overflow-y-auto [overflow-wrap:anywhere] bg-[rgb(0_0_0/0.08)] p-2.5 text-[13px] leading-snug">
+          {detail}
+        </p>
+      )}
       {link && (
         <p className="mt-2">
           <a {...linkProps(link)} className="inline-block py-2 text-[15px] font-bold underline decoration-2 underline-offset-4 hover:decoration-4">
