@@ -1,11 +1,12 @@
 import { readChainConfig } from "@/lib/chain/config";
 
-const REPO = "https://github.com/Lee-hanil/nft_claw";
+// 저장소가 공개되면 여기에 주소를 넣으면 "소스 코드" 칸이 나타난다 (비공개 주소는 방문자에게 404)
+const REPO: string | null = null;
 const config = readChainConfig();
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
-/** 페이지 끝: 이 기계가 어디서 어떻게 판정하는지 (컨트랙트·난수·소스) */
+/** 페이지 끝: 이 기계가 어디서 어떻게 판정하는지 (컨트랙트·난수, 공개 저장소가 있으면 소스) */
 export function ProjectInfo({ onChain }: { onChain: boolean }) {
   const addressUrl = config?.explorer ? `${config.explorer}/address/${config.address}` : null;
   return (
@@ -40,14 +41,16 @@ export function ProjectInfo({ onChain }: { onChain: boolean }) {
           <dt className="text-[14px] text-cream/75">난수</dt>
           <dd className="mt-1 font-bold">Chainlink VRF v2.5</dd>
         </div>
-        <div>
-          <dt className="text-[14px] text-cream/75">소스 코드</dt>
-          <dd className="mt-1 font-bold">
-            <a href={REPO} target="_blank" rel="noreferrer" className="progress-link">
-              GitHub ↗
-            </a>
-          </dd>
-        </div>
+        {REPO && (
+          <div>
+            <dt className="text-[14px] text-cream/75">소스 코드</dt>
+            <dd className="mt-1 font-bold">
+              <a href={REPO} target="_blank" rel="noreferrer" className="progress-link">
+                GitHub ↗
+              </a>
+            </dd>
+          </div>
+        )}
       </dl>
     </section>
   );
