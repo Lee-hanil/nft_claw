@@ -544,7 +544,8 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, o
         {status ? (
           <div className="hidden min-w-0 flex-1 justify-center @[600px]:flex">{status}</div>
         ) : (
-          <p className="hidden text-center text-[15px] leading-snug text-cream @[600px]:block">
+          // 잠겨 있으면(유리창 안내가 떠 있을 때 등) 조작 안내는 감춘다. 자리는 그대로 둬서 버튼이 움직이지 않게
+          <p className={`hidden text-center text-[15px] leading-snug text-cream @[600px]:block ${busy ? "invisible" : ""}`}>
             ← → 로 위치를 맞추고
             <br />
             스페이스로 내리세요
