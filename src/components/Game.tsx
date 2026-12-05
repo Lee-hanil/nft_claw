@@ -280,6 +280,12 @@ export function Game() {
             <p className="mt-4 text-[17px] font-bold leading-snug text-ink-dark sm:text-[19px]">
               건져 올린 펭귄마다 16자리 DNA로 생김새가 정해집니다
             </p>
+            {/* 체인 모드에서만: 연습 모드는 브라우저가 흉내 내는 것이라 VRF 판정이 아니다 */}
+            {onChain && chain && (
+              <p className="mt-1.5 text-[14px] font-bold leading-snug text-cabinet-deep sm:text-[15px]">
+                {chain.networkName === "Foundry" ? "로컬 체인" : `${chain.networkName} 테스트넷`} · Chainlink VRF로 판정
+              </p>
+            )}
           </header>
           <div className="mt-3 sm:mt-5">
             <ClawMachine
