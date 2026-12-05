@@ -40,8 +40,12 @@ function detail(step: (typeof STEPS)[number]["key"], p: ProgressView): string {
 
 const stepState = (i: number, progress: ProgressView) => {
   const at = ORDER[progress.stage];
+  // 놓친 판은 마지막 칸을 분홍으로: 전부 노랑이면 성공한 판처럼 보인다
+  if (progress.stage === "revealed" && progress.result === "miss" && i === STEPS.length - 1) return "miss";
   return i < at || progress.stage === "revealed" ? "done" : i === at || (at < 0 && i === 0) ? "now" : "todo";
 };
+
+const barClass = (state: ReturnType<typeof stepState>) => (state === "miss" ? "progress-bar bg-pink" : `progress-bar progress-${state}`);
 
 /** 조작판 가운데에 들어가는 짧은 버전 (데스크톱에서 플레이 중 기계를 보면서 단계를 볼 수 있게) */
 export function PlayProgressCompact({ progress }: { progress: ProgressView }) {
@@ -51,7 +55,7 @@ export function PlayProgressCompact({ progress }: { progress: ProgressView }) {
         const state = stepState(i, progress);
         return (
           <li key={s.key} className="min-w-0 text-left">
-            <span className={`progress-bar progress-${state}`} />
+            <span className={barClass(state)} />
             {/* 빨강 바탕에서는 cream/80이어야 4.5:1을 넘는다. 흐리게 못 하니 대기 단계는 굵기로 구분한다 */}
             <span className={`mt-1.5 block truncate text-[14px] leading-tight ${state === "todo" ? "font-bold text-cream/80" : "font-extrabold"}`}>{s.label}</span>
             <span className="block truncate text-[12px] leading-snug tabular-nums text-cream/80">
@@ -98,11 +102,11 @@ export function PlayProgress({ progress, explorer }: { progress: ProgressView; e
           const state = stepState(i, progress);
           return (
             <li key={s.key} aria-current={state === "now" ? "step" : undefined} className="min-w-0">
-              <span className={`progress-bar progress-${state}`} aria-hidden />
+              <span className={barClass(state)} aria-hidden />
               <span className={`mt-2 block truncate text-[15px] font-extrabold leading-tight ${state === "todo" ? "text-cream/55" : ""}`}>
                 {s.label}
               </span>
-              <span className={`block truncate text-[13px] leading-snug tabular-nums ${state === "todo" ? "text-cream/50" : "text-cream/75"}`}>
+              <span className={`block truncate text-[13px] leading-snug tabular-nums ${state === "todo" ? "text-cream/50" : state === "miss" ? "font-bold text-pink" : "text-cream/75"}`}>
                 {state === "todo" ? "대기" : detail(s.key, progress)}
               </span>
             </li>
