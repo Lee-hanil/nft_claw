@@ -382,9 +382,9 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, o
       if (e.key === "ArrowLeft") held.current.left = true;
       else if (e.key === "ArrowRight") held.current.right = true;
       else if (e.code === "Space") {
-        // 기계 밖 버튼(초기화 등)에 포커스가 있으면 그 버튼의 기본 동작을 따른다
+        // 기계 밖 버튼·링크(초기화, Etherscan 등)에 포커스가 있으면 그쪽 기본 동작을 따른다
         const t = e.target as HTMLElement;
-        if (t?.tagName === "BUTTON" && !t.closest("[data-claw-controls]")) return;
+        if (t?.closest?.("button, a[href], select, summary") && !t.closest("[data-claw-controls]")) return;
         e.preventDefault();
         if (!e.repeat) drop();
       } else return;
