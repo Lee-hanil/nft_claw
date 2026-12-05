@@ -60,7 +60,7 @@ export function ClaimStatus({ serial, claim, onRetry }: Props) {
 }
 
 /** 테스트 ETH를 받는 곳 (Google Cloud Web3 Sepolia Faucet) */
-const SEPOLIA_FAUCET = "https://cloud.google.com/application/web3/faucet/ethereum/sepolia";
+export const SEPOLIA_FAUCET = "https://cloud.google.com/application/web3/faucet/ethereum/sepolia";
 
 /** 서비스가 직접 쓴 안내(한국어)인지, 지갑·라이브러리 원문(영어)인지 */
 const ownText = (m?: string) => !!m && /[가-힣]/.test(m);

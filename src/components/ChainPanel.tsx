@@ -1,7 +1,7 @@
 "use client";
 
 import type { ChainStatus } from "@/lib/gacha/types";
-import { GlassNotice } from "./ClaimStatus";
+import { GlassNotice, SEPOLIA_FAUCET } from "./ClaimStatus";
 
 /** 하루 한도는 UTC 0시에 초기화 = 한국시간 오전 9시 */
 export const DAILY_RESET_LABEL = "매일 오전 9시(한국시간) 초기화";
@@ -56,7 +56,19 @@ export function ChainPanel({ chain, busy, onConnect, onSwitch }: Props) {
         <div className="h-full bg-marquee" style={{ width: `${ratio * 100}%`, transition: "width .4s" }} />
       </div>
       <p className="mt-4 text-[15px] leading-relaxed text-cream/80">
-        무료로 하루 {limit}판, {DAILY_RESET_LABEL}
+        하루 {limit}판, {DAILY_RESET_LABEL}
+      </p>
+      {/* 뽑기 값은 없지만 play() 트랜잭션에 가스비가 든다 */}
+      <p className="mt-1 text-[15px] leading-relaxed text-cream/80">
+        한 판마다 가스비로 테스트 ETH가 조금 들어요 (실제 돈 아님)
+        {chain.networkName === "Sepolia" && (
+          <>
+            {" "}
+            <a href={SEPOLIA_FAUCET} target="_blank" rel="noreferrer" className="progress-link font-bold whitespace-nowrap">
+              Sepolia ETH 받기 ↗
+            </a>
+          </>
+        )}
       </p>
       <p className={`mt-1 text-[15px] leading-relaxed tabular-nums ${globalBinds ? "font-bold text-marquee" : "text-cream/80"}`}>
         {global.limit === 0
@@ -137,7 +149,7 @@ export function ChainGate({ kind, chain, busy, onConnect, onSwitch }: { kind: Ga
       return (
         <GlassNotice
           title="지갑을 연결하세요"
-          body={`무료로 하루 ${chain.daily.limit}판. 뽑은 펭귄은 지갑에 NFT로 기록됩니다.`}
+          body={`하루 ${chain.daily.limit}판, 가스비만 테스트 ETH로 내요. 뽑은 펭귄은 NFT로 남아요.`}
           action={{ label: "지갑 연결", onClick: onConnect, disabled: busy }}
           link={{ label: "연결 없이 연습 모드로", href: PRACTICE_URL }}
         />
