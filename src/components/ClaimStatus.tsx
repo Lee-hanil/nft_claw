@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useId, useRef } from "react";
 import type { GachaError, GachaErrorCode } from "@/lib/gacha/errors";
 import { serialLabel } from "./NftCard";
 
@@ -67,58 +67,69 @@ interface NoticeProps {
 }
 
 /**
- * 뽑기 요청이 실패했을 때.
+ * 뽑기 요청이 실패했을 때. 유리창 위에 뜬다 (기계를 보고 있는 자리라 어느 화면 폭에서도 보인다).
  * timeout이면 요청은 들어갔고 결과만 늦는 것이라 "다시 뽑기"가 아니라 "결과 확인"을 권한다.
  */
 export function PullErrorNotice({ error, onResume, resuming, onDismiss }: NoticeProps) {
-  const waiting = error.code === "timeout" && onResume;
+  if (error.code === "timeout" && onResume) {
+    return (
+      <GlassNotice
+        title="결과가 늦어지고 있어요"
+        body="요청은 접수됐어요. 결과는 사라지지 않으니 잠시 후 확인해 주세요."
+        action={{ label: resuming ? "확인 중…" : "결과 확인", onClick: onResume, disabled: resuming }}
+        autoFocus
+      />
+    );
+  }
+  const dismiss = { label: "닫기", onClick: onDismiss };
+  if (error.code === "limit") {
+    return <GlassNotice title="오늘 한도를 다 썼어요" body={REASON.limit} action={dismiss} alert autoFocus />;
+  }
+  if (error.code === "unknown" && error.message && error.message !== "unknown") {
+    return <GlassNotice title="뽑기 요청이 실패했어요" body={error.message} action={dismiss} alert autoFocus />;
+  }
   return (
-    <div role="alert" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 bg-cream px-5 py-4 text-ink-dark">
-      <p className="min-w-0 flex-1 basis-[280px] text-[16px] font-bold leading-snug">
-        {waiting
-          ? "요청은 접수됐는데 결과가 늦어지고 있어요. 결과는 사라지지 않으니 잠시 후 확인해 주세요."
-          : error.code === "limit"
-            ? REASON.limit
-            : error.code === "unknown" && error.message && error.message !== "unknown"
-              ? error.message
-              : `뽑기 요청이 전달되지 않았어요. ${REASON[error.code]} 판 수와 천장은 그대로이니 다시 내려 보세요.`}
-      </p>
-      {waiting ? (
-        <button type="button" onClick={onResume} disabled={resuming} className="arcade-btn arcade-btn-retry">
-          {resuming ? "확인 중…" : "결과 확인"}
-        </button>
-      ) : (
-        <button type="button" onClick={onDismiss} className="dev-btn min-h-11">
-          닫기
-        </button>
-      )}
-    </div>
+    <GlassNotice
+      title="뽑기 요청이 전달되지 않았어요"
+      body={`${REASON[error.code]} 판 수와 천장은 그대로이니 다시 내려 보세요.`}
+      action={dismiss}
+      // 지갑에서 직접 취소한 건 오류가 아니므로 경고색을 쓰지 않는다
+      alert={error.code !== "rejected"}
+      autoFocus
+    />
   );
 }
 
 /** 결과를 다시 받아 온 판이 실패였을 때 */
 export function InfoNotice({ text, onDismiss }: { text: string; onDismiss: () => void }) {
-  return (
-    <div role="status" className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3 bg-cream px-5 py-4 text-ink-dark">
-      <p className="min-w-0 flex-1 basis-[280px] text-[16px] font-bold leading-snug">{text}</p>
-      <button type="button" onClick={onDismiss} className="dev-btn min-h-11">
-        닫기
-      </button>
-    </div>
-  );
+  return <GlassNotice title="결과가 도착했어요" body={text} action={{ label: "닫기", onClick: onDismiss }} autoFocus />;
 }
 
 interface GlassNoticeProps {
   title: string;
   body: string;
   action?: { label: string; onClick?: () => void; href?: string; disabled?: boolean };
+  /** 실패 안내: 분홍 바탕 + 스크린리더에 바로 알림 */
+  alert?: boolean;
+  /** 뜨자마자 버튼으로 포커스 (사용자가 방금 한 동작의 결과일 때) */
+  autoFocus?: boolean;
 }
 
-/** 유리창 위 안내 (지갑 연결·네트워크·하루 한도). 기계가 잠긴 이유와 풀 방법 */
-export function GlassNotice({ title, body, action }: GlassNoticeProps) {
+/** 유리창 위 안내 (지갑 연결·네트워크·하루 한도·요청 실패). 기계가 잠긴 이유와 풀 방법 */
+export function GlassNotice({ title, body, action, alert, autoFocus }: GlassNoticeProps) {
+  const id = useId();
+  const btnRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (autoFocus) btnRef.current?.focus();
+  }, [autoFocus]);
+
   return (
-    <section aria-labelledby="glass-h" role="status" className="w-full max-w-[440px] bg-cream p-4 text-ink-dark sm:p-6">
-      <h2 id="glass-h" className="font-display text-[clamp(22px,4.4cqw,34px)] leading-none">
+    <section
+      aria-labelledby={id}
+      role={alert ? "alert" : "status"}
+      className={`w-full max-w-[440px] p-4 text-ink-dark sm:p-6 ${alert ? "bg-pink" : "bg-cream"}`}
+    >
+      <h2 id={id} className="font-display text-[clamp(22px,4.4cqw,34px)] leading-none">
         {title}
       </h2>
       <p className="mt-2 text-[15px] font-bold leading-snug sm:mt-3 sm:text-[16px]">{body}</p>
@@ -128,7 +139,13 @@ export function GlassNotice({ title, body, action }: GlassNoticeProps) {
             {action.label}
           </a>
         ) : (
-          <button type="button" onClick={action.onClick} disabled={action.disabled} className="arcade-btn arcade-btn-retry mt-3 sm:mt-5">
+          <button
+            ref={btnRef}
+            type="button"
+            onClick={action.onClick}
+            disabled={action.disabled}
+            className="arcade-btn arcade-btn-retry mt-3 sm:mt-5"
+          >
             {action.label}
           </button>
         ))}

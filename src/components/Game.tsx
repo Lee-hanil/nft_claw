@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { readChainConfig, tokenUrl } from "@/lib/chain/config";
 import { injectedWallet } from "@/lib/chain/wallet";
 import { createChainGachaService } from "@/lib/gacha/chainService";
@@ -21,6 +21,15 @@ import { mergeProgress, PlayProgress, PlayProgressCompact, type ProgressView } f
 import { PrizeReveal } from "./PrizeReveal";
 
 const BULBS = 22;
+
+/** 기계와 사이드바가 나란히 놓이는 폭 (globals.css의 .game-layout과 같은 값) */
+const WIDE = "(min-width: 1100px)";
+const subscribeWide = (onChange: () => void) => {
+  const m = matchMedia(WIDE);
+  m.addEventListener("change", onChange);
+  return () => m.removeEventListener("change", onChange);
+};
+const isWide = () => matchMedia(WIDE).matches;
 
 /** 모드 판단은 pickMode (?debug=1은 개발 빌드에서만) */
 function createService(): { debug: boolean; onChain: boolean; chainAvailable: boolean; service: GachaService } {
@@ -61,6 +70,7 @@ export function Game() {
   const onProgress = useCallback((p: PullProgress) => setProgress((prev) => mergeProgress(prev, p)), []);
   const markRevealed = useCallback((result: "win" | "miss") => setProgress((prev) => prev && { ...prev, stage: "revealed", result }), []);
   const [walletBusy, setWalletBusy] = useState(false);
+  const wide = useSyncExternalStore(subscribeWide, isWide, () => false);
   const stateRef = useRef<GachaState | null>(null);
   const setState = useCallback((s: GachaState) => {
     stateRef.current = s;
@@ -250,6 +260,7 @@ export function Game() {
     });
 
   const last = view.collection[0];
+  const progressPanel = (onChain || debug) && progress ? <PlayProgress progress={progress} explorer={explorer} /> : null;
 
   return (
     <>
@@ -279,33 +290,27 @@ export function Game() {
               onDelivered={onDelivered}
               onFinish={onFinish}
               status={(onChain || debug) && playing && progress ? <PlayProgressCompact progress={progress} /> : null}
+              // 유리창 위 안내는 하나만: 확정 > 요청 실패·지연 > 늦게 온 결과 > 잠긴 이유
               overlay={
                 unclaimed !== null ? (
                   <ClaimStatus serial={unclaimed} claim={claimView} onRetry={() => runClaim(unclaimed)} />
+                ) : pullError ? (
+                  <PullErrorNotice error={pullError} onResume={resume} resuming={resuming} onDismiss={() => setPullError(null)} />
+                ) : info ? (
+                  <InfoNotice text={info} onDismiss={() => setInfo("")} />
                 ) : gate && chain ? (
                   <ChainGate kind={gate} chain={chain} busy={walletBusy} onConnect={connectWallet} onSwitch={switchNetwork} />
                 ) : null
               }
             />
           </div>
-          {(onChain || debug) && progress && (
-            <div className="mt-3">
-              <PlayProgress progress={progress} explorer={explorer} />
-            </div>
-          )}
-          {pullError ? (
-            <div className="mt-3">
-              <PullErrorNotice error={pullError} onResume={resume} resuming={resuming} onDismiss={() => setPullError(null)} />
-            </div>
-          ) : info ? (
-            <div className="mt-3">
-              <InfoNotice text={info} onDismiss={() => setInfo("")} />
-            </div>
-          ) : null}
+          {!wide && progressPanel && <div className="mt-3">{progressPanel}</div>}
         </div>
 
         {/* 사이드 */}
         <aside className="game-side">
+          {/* 넓은 화면: 기계 아래는 첫 화면 밖이므로 진행 기록(트랜잭션 링크)을 사이드바 맨 위에 */}
+          {wide && progressPanel}
           {chain && (
             <ChainPanel
               chain={chain}
