@@ -89,7 +89,8 @@ export function ChainPanel({ chain, busy, onConnect, onSwitch }: Props) {
         ) : !chain.account ? (
           <>
             <span>지갑이 연결되지 않았습니다</span>
-            <button type="button" className="dev-btn bg-marquee! text-ink-dark!" onClick={onConnect} disabled={busy}>
+            {/* 큰 버튼은 유리창 안내에 하나만. 여기는 같은 동작을 글자 링크로 */}
+            <button type="button" className="progress-link min-h-11 font-bold disabled:opacity-60" onClick={onConnect} disabled={busy}>
               지갑 연결
             </button>
           </>
@@ -108,7 +109,7 @@ export function ChainPanel({ chain, busy, onConnect, onSwitch }: Props) {
               {chain.wrongNetwork ? <span className="font-bold text-pink">다른 네트워크</span> : chain.networkName}
             </span>
             {chain.wrongNetwork && (
-              <button type="button" className="dev-btn bg-marquee! text-ink-dark!" onClick={onSwitch} disabled={busy}>
+              <button type="button" className="progress-link min-h-11 font-bold disabled:opacity-60" onClick={onSwitch} disabled={busy}>
                 {chain.networkName}로 전환
               </button>
             )}
