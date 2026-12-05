@@ -14,6 +14,7 @@ import {
   type Hash,
   http,
   HttpRequestError,
+  InsufficientFundsError,
   parseEventLogs,
   type PublicClient,
   TimeoutError,
@@ -82,6 +83,7 @@ export function toChainError(e: unknown): GachaError {
     if (rev?.data?.errorName === "PlayInFlight") {
       return new GachaError("timeout", "결과를 기다리는 판이 있습니다", { requestId: String(rev.data.args?.[0]) });
     }
+    if (e.walk((x) => x instanceof InsufficientFundsError)) return new GachaError("funds", e.shortMessage);
     if (e.walk((x) => x instanceof HttpRequestError || x instanceof TimeoutError)) return new GachaError("network", e.shortMessage);
     return new GachaError("unknown", e.shortMessage);
   }

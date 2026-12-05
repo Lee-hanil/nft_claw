@@ -9,6 +9,7 @@ const REASON: Record<GachaErrorCode, string> = {
   network: "네트워크 연결이 불안정합니다.",
   timeout: "응답이 늦어지고 있습니다. 결과는 이미 기록돼 있으니 잠시 후 다시 확인해 주세요.",
   limit: "오늘 플레이 한도를 다 썼습니다. 매일 오전 9시(한국시간)에 초기화됩니다.",
+  funds: "가스비로 쓸 테스트 ETH가 부족합니다.",
   unknown: "알 수 없는 오류가 났습니다.",
 };
 
@@ -58,6 +59,9 @@ export function ClaimStatus({ serial, claim, onRetry }: Props) {
   );
 }
 
+/** 테스트 ETH를 받는 곳 (Google Cloud Web3 Sepolia Faucet) */
+const SEPOLIA_FAUCET = "https://cloud.google.com/application/web3/faucet/ethereum/sepolia";
+
 /** 서비스가 직접 쓴 안내(한국어)인지, 지갑·라이브러리 원문(영어)인지 */
 const ownText = (m?: string) => !!m && /[가-힣]/.test(m);
 
@@ -86,6 +90,19 @@ export function PullErrorNotice({ error, onResume, resuming, onDismiss }: Notice
   }
   const dismiss = { label: "닫기", onClick: onDismiss };
   const own = ownText(error.message);
+  if (error.code === "funds") {
+    // 휴대폰 유리창 높이에 맞게 본문은 두 줄 안쪽으로
+    return (
+      <GlassNotice
+        title="가스비가 부족해요"
+        body="가스비로 쓸 테스트 ETH가 필요해요. 받은 뒤 다시 내려 보세요."
+        action={dismiss}
+        link={{ label: "Sepolia ETH 받기", href: SEPOLIA_FAUCET, external: true }}
+        alert
+        autoFocus
+      />
+    );
+  }
   if (error.code === "limit") {
     // 서비스가 붙인 한국어 메시지면 내 한도·전체 한도가 구분된다 (컨트랙트 revert 원문은 영어)
     return (
