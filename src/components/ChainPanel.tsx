@@ -6,7 +6,13 @@ import { GlassNotice } from "./ClaimStatus";
 /** 하루 한도는 UTC 0시에 초기화 = 한국시간 오전 9시 */
 export const DAILY_RESET_LABEL = "매일 오전 9시(한국시간) 초기화";
 
-const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
+/**
+ * 연습(로컬) 모드 주소. 서비스는 화면을 처음 열 때 정해지므로 Link가 아니라 <a>로 새로 불러온다
+ * (배포 빌드에서도 ?local=1은 동작한다. mode.ts 참고)
+ */
+export const PRACTICE_URL = "/?local=1";
+
+const short =(a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
 
 interface Props {
   chain: ChainStatus;
@@ -62,7 +68,12 @@ export function ChainPanel({ chain, busy, onConnect, onSwitch }: Props) {
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 bg-[#2A2530] px-4 py-3 text-[15px] text-cream">
         {!chain.walletAvailable ? (
-          <span>브라우저 지갑이 없습니다</span>
+          <>
+            <span>브라우저 지갑이 없습니다</span>
+            <a href={PRACTICE_URL} className="progress-link font-bold">
+              연습 모드로 해보기
+            </a>
+          </>
         ) : !chain.account ? (
           <>
             <span>지갑이 연결되지 않았습니다</span>
@@ -112,11 +123,14 @@ export function gateKind(chain: ChainStatus | undefined, playing: boolean): Gate
 export function ChainGate({ kind, chain, busy, onConnect, onSwitch }: { kind: GateKind } & Props) {
   switch (kind) {
     case "no-wallet":
+      // 지갑 없는 방문자(휴대폰 대부분)는 설치보다 먼저 해 보는 길을 앞에 둔다
       return (
         <GlassNotice
           title="지갑이 필요해요"
-          body={`MetaMask 같은 브라우저 지갑이 있으면 ${chain.networkName}에서 무료로 뽑을 수 있습니다.`}
-          action={{ label: "MetaMask 받기", href: "https://metamask.io/download/" }}
+          // 휴대폰 유리창 높이에 맞게 두 줄 안쪽으로 (길면 위아래가 잘린다)
+          body="지갑이 없다면 연습 모드로 먼저 해 보세요. NFT는 남지 않아요."
+          action={{ label: "연습 모드로 해보기", href: PRACTICE_URL }}
+          link={{ label: "MetaMask 받기", href: "https://metamask.io/download/", external: true }}
         />
       );
     case "connect":
@@ -125,6 +139,7 @@ export function ChainGate({ kind, chain, busy, onConnect, onSwitch }: { kind: Ga
           title="지갑을 연결하세요"
           body={`무료로 하루 ${chain.daily.limit}판. 뽑은 펭귄은 지갑에 NFT로 기록됩니다.`}
           action={{ label: "지갑 연결", onClick: onConnect, disabled: busy }}
+          link={{ label: "연결 없이 연습 모드로", href: PRACTICE_URL }}
         />
       );
     case "network":

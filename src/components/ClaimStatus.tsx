@@ -105,10 +105,19 @@ export function InfoNotice({ text, onDismiss }: { text: string; onDismiss: () =>
   return <GlassNotice title="결과가 도착했어요" body={text} action={{ label: "닫기", onClick: onDismiss }} autoFocus />;
 }
 
+interface NoticeLink {
+  label: string;
+  href: string;
+  /** 다른 사이트: 새 탭으로 */
+  external?: boolean;
+}
+
 interface GlassNoticeProps {
   title: string;
   body: string;
-  action?: { label: string; onClick?: () => void; href?: string; disabled?: boolean };
+  action?: { label: string; onClick?: () => void; disabled?: boolean } | NoticeLink;
+  /** 버튼 아래 작은 텍스트 링크 (다른 길) */
+  link?: NoticeLink;
   /** 실패 안내: 분홍 바탕 + 스크린리더에 바로 알림 */
   alert?: boolean;
   /** 뜨자마자 버튼으로 포커스 (사용자가 방금 한 동작의 결과일 때) */
@@ -116,7 +125,9 @@ interface GlassNoticeProps {
 }
 
 /** 유리창 위 안내 (지갑 연결·네트워크·하루 한도·요청 실패). 기계가 잠긴 이유와 풀 방법 */
-export function GlassNotice({ title, body, action, alert, autoFocus }: GlassNoticeProps) {
+const linkProps = (l: NoticeLink) => (l.external ? { href: l.href, target: "_blank", rel: "noreferrer" } : { href: l.href });
+
+export function GlassNotice({ title, body, action, link, alert, autoFocus }: GlassNoticeProps) {
   const id = useId();
   const btnRef = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -134,8 +145,8 @@ export function GlassNotice({ title, body, action, alert, autoFocus }: GlassNoti
       </h2>
       <p className="mt-2 text-[15px] font-bold leading-snug sm:mt-3 sm:text-[16px]">{body}</p>
       {action &&
-        (action.href ? (
-          <a href={action.href} target="_blank" rel="noreferrer" className="arcade-btn arcade-btn-retry mt-3 sm:mt-5">
+        ("href" in action ? (
+          <a {...linkProps(action)} className="arcade-btn arcade-btn-retry mt-3 sm:mt-5">
             {action.label}
           </a>
         ) : (
@@ -149,6 +160,14 @@ export function GlassNotice({ title, body, action, alert, autoFocus }: GlassNoti
             {action.label}
           </button>
         ))}
+      {link && (
+        <p className="mt-2">
+          <a {...linkProps(link)} className="inline-block py-2 text-[15px] font-bold underline decoration-2 underline-offset-4 hover:decoration-4">
+            {link.label}
+            {link.external && " ↗"}
+          </a>
+        </p>
+      )}
     </section>
   );
 }
