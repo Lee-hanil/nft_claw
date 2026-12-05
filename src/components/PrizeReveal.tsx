@@ -5,7 +5,7 @@ import { penguinName } from "@/lib/dna/decode";
 import { RARITY_LABEL } from "@/lib/gacha/config";
 import type { OwnedPenguin } from "@/lib/gacha/types";
 import { Confetti } from "./Confetti";
-import { NftCardBack, NftCardFront } from "./NftCard";
+import { isPractice, NftCardBack, NftCardFront } from "./NftCard";
 
 const CONFETTI = {
   common: { colors: ["#7BD77A", "#FFF4DC", "#FFCC1F"], count: 70, stream: 0 },
@@ -23,9 +23,11 @@ interface Props {
   /** 카드가 뒤집혀 공개된 순간 (이때 컬렉션·천장 등에 반영) */
   onRevealed?: (owned: OwnedPenguin) => void;
   onClose: () => void;
+  /** 블록 탐색기의 토큰 페이지 (체인 모드) */
+  tokenLink?: string | null;
 }
 
-export function PrizeReveal({ owned, replay, onRevealed, onClose }: Props) {
+export function PrizeReveal({ owned, replay, onRevealed, onClose, tokenLink }: Props) {
   const [flipped, setFlipped] = useState(!!replay);
   const closeRef = useRef<HTMLButtonElement>(null);
   const name = penguinName(owned.dna, owned.rarity);
@@ -133,7 +135,7 @@ export function PrizeReveal({ owned, replay, onRevealed, onClose }: Props) {
       >
         <div className={`card-inner ${flipped ? "is-flipped" : ""} ${replay ? "no-anim" : ""}`}>
           <div className="card-face card-face-back">
-            <NftCardBack />
+            <NftCardBack practice={isPractice(owned)} />
           </div>
           <div className="card-face card-face-front">
             <NftCardFront owned={owned} />
@@ -146,6 +148,11 @@ export function PrizeReveal({ owned, replay, onRevealed, onClose }: Props) {
           <button ref={closeRef} type="button" onClick={onClose} className="arcade-btn arcade-btn-wide">
             {replay ? "닫기" : "한 판 더"}
           </button>
+          {tokenLink && (
+            <a href={tokenLink} target="_blank" rel="noreferrer" className="progress-link text-[15px] font-bold">
+              Etherscan에서 토큰 보기 ↗
+            </a>
+          )}
         </div>
       )}
 

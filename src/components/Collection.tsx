@@ -15,10 +15,13 @@ interface Props {
   pop?: Set<number>;
   onPopped: (serial: number) => void;
   onOpen: (o: OwnedPenguin) => void;
-  onReset: () => void;
+  /** 지울 수 없는 저장소(체인)면 없음 → 버튼을 숨긴다 */
+  onReset?: () => void;
+  /** 체인 모드: 펭귄이 지갑에 기록된다 */
+  onChain?: boolean;
 }
 
-export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpen, onReset }: Props) {
+export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpen, onReset, onChain }: Props) {
   // 부위별로 지금까지 나온 특성 id
   const found = new Map<string, Set<string>>(TRAIT_PARTS.map((p) => [p.key, new Set<string>()]));
   for (const o of collection) {
@@ -45,7 +48,7 @@ export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpe
 
         {collection.length === 0 ? (
           <p className="mt-8 max-w-[52ch] bg-panel p-6 text-[18px] leading-relaxed">
-            아직 뽑은 펭귄이 없습니다. 위 기계에서 집게를 내려 첫 펭귄을 건져 보세요. 뽑은 펭귄은 이 브라우저에 저장됩니다.
+            아직 뽑은 펭귄이 없습니다. 위 기계에서 집게를 내려 첫 펭귄을 건져 보세요. 뽑은 펭귄은 {onChain ? "지갑에 NFT로 기록됩니다 (전송 불가)" : "이 브라우저에 저장됩니다"}.
           </p>
         ) : (
           <ul className="mt-10 grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-8">
@@ -115,13 +118,15 @@ export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpe
 
         <div className="mt-24 flex flex-wrap items-end justify-between gap-6">
           <p className="font-display text-[clamp(56px,12vw,180px)] leading-[0.85] tracking-[-0.03em] text-cabinet">NFT 인형뽑기</p>
-          <button
-            type="button"
-            onClick={() => confirm("모든 펭귄과 천장 기록을 지울까요?") && onReset()}
-            className="-mx-2 min-h-11 px-2 text-[15px] font-bold underline underline-offset-4 hover:text-marquee"
-          >
-            기록 초기화
-          </button>
+          {onReset && (
+            <button
+              type="button"
+              onClick={() => confirm("모든 펭귄과 천장 기록을 지울까요?") && onReset()}
+              className="-mx-2 min-h-11 px-2 text-[15px] font-bold underline underline-offset-4 hover:text-marquee"
+            >
+              기록 초기화
+            </button>
+          )}
         </div>
       </div>
     </section>

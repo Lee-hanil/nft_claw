@@ -122,6 +122,71 @@ body {
   font-size: 24px;
   line-height: 1;
 }
+.arcade-btn-retry {
+  flex-direction: row;
+  min-height: 48px;
+  padding: 12px 28px;
+  background: var(--color-ink-dark);
+  color: var(--color-cream);
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 20px;
+  line-height: 1;
+  border-bottom-color: rgb(0 0 0 / 0.55);
+}
+.arcade-btn-retry:hover {
+  background: #2c241c;
+}
+/* 확정 중: 제목 뒤 점 세 개가 차례로 찍힌다 */
+.claim-dots::after {
+  content: "";
+  animation: claim-dots 1.2s steps(4, end) infinite;
+}
+@keyframes claim-dots {
+  0% { content: ""; }
+  25% { content: "."; }
+  50% { content: ".."; }
+  75% { content: "..."; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .claim-dots::after {
+    animation: none;
+    content: "…";
+  }
+}
+/* 진행 단계: 전광판 막대 */
+.progress-bar {
+  display: block;
+  height: 8px;
+}
+.progress-done {
+  background: var(--color-marquee);
+}
+.progress-now {
+  background: var(--color-marquee);
+  animation: progress-blink 1s steps(2, jump-none) infinite;
+}
+.progress-todo {
+  background: #3a3440;
+}
+@keyframes progress-blink {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .progress-now {
+    animation: none;
+  }
+}
+.progress-link {
+  color: var(--color-marquee);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.progress-link:hover {
+  color: var(--color-cream);
+}
 .dev-btn {
   background: var(--color-ink-dark);
   color: var(--color-cream);
@@ -457,6 +522,52 @@ body {
     rotate: 45deg;
   }
 }
+/* ── 연습(로컬) 모드 ───────────────────────── */
+/* 실제 NFT 카드와 한눈에 구분: 두꺼운 검정 테두리 + "연습" 도장 */
+.card-practice {
+  border: 6px solid var(--color-ink-dark);
+}
+.card-practice-sm {
+  border-width: 3px;
+}
+.practice-stamp {
+  position: absolute;
+  z-index: 4;
+  top: 8px;
+  right: 8px;
+  padding: 6px 10px 5px;
+  background: var(--color-ink-dark);
+  color: var(--color-marquee);
+  font-family: var(--font-display);
+  font-size: 20px;
+  line-height: 1;
+  rotate: -6deg;
+}
+/* 썸네일은 NEW 표시(오른쪽 위)와 겹치지 않게 왼쪽 */
+.practice-stamp-sm {
+  top: 4px;
+  right: auto;
+  left: 4px;
+  padding: 3px 5px 2px;
+  font-size: 12px;
+}
+.practice-banner {
+  position: sticky;
+  top: 0;
+  z-index: 50;
+}
+.practice-banner-link {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+}
+.practice-banner-link:hover {
+  text-decoration-thickness: 4px;
+}
+.practice-banner-link:focus-visible {
+  outline-color: var(--color-ink-dark);
+}
+
 /* 공개 후 새로 들어온 펭귄 */
 .new-badge {
   position: absolute;

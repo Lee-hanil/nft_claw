@@ -1,8 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
 import { generateDna } from "@/lib/dna/generate";
-import type { PullOutcome, Rarity } from "@/lib/gacha/types";
+import type { PullOutcome, PullProgress, Rarity } from "@/lib/gacha/types";
 import { PenguinArt } from "./PenguinArt";
 
 /* 좌표계: 창(window) 기준 %, x는 가운데, bottom은 아래에서부터 */
@@ -47,6 +47,10 @@ interface Game {
   plushes: Plush[];
   busy: boolean;
   chute: Rarity | null;
+  /** 결과를 기다리는 동안 유리창 위에 계속 띄우는 안내 (지갑 승인 대기) */
+  wait: string | null;
+  /** 집게 옆 표시 (블록 확인 n/3) */
+  tag: string | null;
 }
 
 let keySeq = 0;
@@ -67,6 +71,8 @@ const createGame = (): Game => ({
   plushes: SLOTS.map((_, i) => makePlush(i)),
   busy: false,
   chute: null,
+  wait: null,
+  tag: null,
 });
 const snapshot = (s: Game): Game => ({ ...s, plushes: s.plushes.map((p) => ({ ...p })) });
 
@@ -91,18 +97,36 @@ const MISS_TEXT = {
   slip: "미끄러졌다!",
   lift: "들다가 툭…",
   carry: "거의 다 왔는데!",
+  error: "요청 실패",
+  rejected: "취소했어요",
+  timeout: "결과 대기 중",
 } as const;
+
+type Settled = { ok: true; outcome: PullOutcome } | { ok: false; code?: string };
+
+/** 지갑 승인 안내를 띄우기 전 여유 (로컬처럼 바로 넘어가면 안 띄운다) */
+const SIGN_HINT_MS = 300;
 
 interface Props {
   locked: boolean;
   pityNext: boolean;
-  /** 집게가 닫히는 순간 호출: 판정은 바깥(서비스)에서 한다 */
-  onGrab: () => PullOutcome;
+  /**
+   * 내리기를 누른 순간 호출: 판정은 바깥(서비스)에서 한다.
+   * 진행 단계를 onStage로 받아 집게를 맞춘다: 서명 대기 = 위에서 대기, 전송됨 = 내려감,
+   * 블록 확인 n/3 = 한 칸씩 오므림, 결과 = 들어 올림
+   */
+  onGrab: (onStage: (p: PullProgress) => void) => Promise<PullOutcome>;
   /** 당첨 인형이 출구로 떨어진 뒤 호출 */
   onDelivered: () => void;
+  /** 한 판의 연출이 끝났을 때 (요청 실패면 outcome 없음) */
+  onFinish?: (outcome?: PullOutcome) => void;
+  /** 유리창 위에 겹쳐 띄울 내용 (소유권 확정 상태 등) */
+  overlay?: ReactNode;
+  /** 조작판 가운데(넓은 화면)에 조작 안내 대신 보여줄 내용 (진행 단계) */
+  status?: ReactNode;
 }
 
-export function ClawMachine({ locked, pityNext, onGrab, onDelivered }: Props) {
+export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, overlay, status }: Props) {
   // 게임 루프는 가변 객체(g)를 직접 움직이고, 화면은 매 프레임 찍은 스냅샷(view)으로 그린다
   const [initial] = useState(createGame);
   const g = useRef<Game>(initial);
@@ -110,7 +134,7 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered }: Props) {
   const render = useCallback(() => setView(snapshot(g.current)), []);
   const [msg, setMsg] = useState<{ id: number; text: string; tone: "miss" | "win" } | null>(null);
   const msgSeq = useRef(0);
-  const say = useCallback((text: string, tone: "miss" | "win") => setMsg({ id: ++msgSeq.current, text, tone }), []);
+  const say = useCallback((text: string, tone: "miss" | "win" = "miss") => setMsg({ id: ++msgSeq.current, text, tone }), []);
   const held = useRef({ left: false, right: false });
   const lockedRef = useRef(locked);
   useEffect(() => {
@@ -144,6 +168,45 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered }: Props) {
     s.busy = true;
     held.current = { left: false, right: false };
     setMsg(null);
+    // 진행 단계와 결과를 받아 두고, 바뀔 때마다 기다리던 쪽을 깨운다
+    let latest = { stage: "signing" } as PullProgress;
+    // 콜백에서 바뀌는 값이라 TS가 좁히지 않도록 함수로 읽는다
+    const cur = () => latest;
+    let done: Settled | null = null;
+    let wake: (() => void) | null = null;
+    const poke = () => {
+      const w = wake;
+      wake = null;
+      w?.();
+    };
+    const changed = () => new Promise<void>((r) => (wake = r));
+    onGrab((p) => {
+      latest = p;
+      poke();
+    }).then(
+      (outcome) => ((done = { ok: true, outcome }), poke()),
+      (e: { code?: string }) => ((done = { ok: false, code: e?.code }), poke()),
+    );
+    const failText = (r: { code?: string }) => (r.code === "timeout" ? MISS_TEXT.timeout : r.code === "rejected" ? MISS_TEXT.rejected : MISS_TEXT.error);
+
+    // 1) 서명 대기: 집게는 위에서 기다린다 (거절하면 아무 일도 없던 것처럼 끝)
+    const hint = setTimeout(() => {
+      if (!done && cur().stage === "signing") {
+        s.wait = "지갑에서 승인해 주세요";
+        render();
+      }
+    }, SIGN_HINT_MS);
+    while (!done && cur().stage === "signing") await changed();
+    clearTimeout(hint);
+    s.wait = null;
+    const early = done as Settled | null;
+    if (early && !early.ok) {
+      say(failText(early));
+      s.busy = false;
+      render();
+      onFinish?.();
+      return;
+    }
 
     // 집게 바로 아래 펭귄 중 가장 위에 쌓인 것, 없으면 가장 가까운 것
     const visible = s.plushes.filter((p) => !p.hidden);
@@ -158,15 +221,56 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered }: Props) {
       s.clawTop = CLAW_REST + (depth - CLAW_REST) * t;
       render();
     });
-    // 집게를 인형 쪽으로 살짝 끌어당김
+    // 2) 블록 확인마다 한 칸씩 오므린다 (오므릴수록 인형을 집게 쪽으로 끌어당김). 다 오므리는 건 결과가 왔을 때
     const fromX = target.x;
-    await tween(320, (t) => {
-      s.open = 1 - t;
-      target.x = fromX + (s.clawX - fromX) * t * 0.7;
+    const gripTo = (to: number) => {
+      const from = s.open;
+      return tween(320, (t) => {
+        s.open = from + (to - from) * t;
+        target.x = fromX + (s.clawX - fromX) * (1 - s.open) * 0.7;
+        render();
+      });
+    };
+    const gripFor = (p: PullProgress) =>
+      p.stage === "confirming" && p.required ? 1 - 0.8 * (Math.min(p.confirmations, p.required) / p.required) : p.stage === "fulfilled" ? 0.2 : 1;
+    for (;;) {
+      const now = done as Settled | null;
+      if (now) break;
+      const p = cur();
+      s.tag = p.stage === "confirming" ? `${Math.min(p.confirmations, p.required)}/${p.required}` : null;
+      const want = gripFor(p);
+      if (want < s.open - 0.01) await gripTo(want);
+      else {
+        render();
+        await changed();
+      }
+    }
+    s.tag = null;
+    const res = done as unknown as Settled;
+    if (res.ok) await gripTo(0);
+    else {
+      // 판정이 안 됐으니 아무 일도 없던 것처럼 집게를 연다 (판 수·천장 그대로)
+      s.open = 0.6;
       render();
-    });
-
-    const outcome = onGrab();
+      say(failText(res));
+      const pulledX = target.x;
+      await Promise.all([
+        tween(500, (t) => {
+          target.x = pulledX + (fromX - pulledX) * t;
+          render();
+        }),
+        tween(900, (t) => {
+          s.clawTop = depth + (CLAW_REST - depth) * t;
+          render();
+        }),
+      ]);
+      s.open = 1;
+      s.busy = false;
+      render();
+      onFinish?.();
+      return;
+    }
+    const { outcome } = res;
     // 당첨이면 집힌 펭귄이 뽑힌 DNA의 모습이 된다 (등급 변신은 카드에서 공개)
     if (outcome.kind === "win") target.dna = outcome.dna;
     const restore = async (p: Plush, landX: number) => {
@@ -204,7 +308,7 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered }: Props) {
       render();
       await liftTo(CLAW_REST, 900);
       await restore(target, target.x);
-      say(MISS_TEXT.slip, "miss");
+      say(MISS_TEXT.slip);
     } else {
       s.carry = target.key;
       target.rot = 0;
@@ -213,7 +317,7 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered }: Props) {
         await liftTo(at, 900 * outcome.dropAt);
         s.carry = null;
         s.open = 0.45;
-        say(MISS_TEXT.lift, "miss");
+        say(MISS_TEXT.lift);
         await Promise.all([restore(target, target.x), liftTo(CLAW_REST, 700)]);
       } else {
         await liftTo(CLAW_REST, 900);
@@ -228,7 +332,7 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered }: Props) {
         s.carry = null;
         s.open = 1;
         if (outcome.kind === "miss") {
-          say(MISS_TEXT.carry, "miss");
+          say(MISS_TEXT.carry);
           await restore(target, Math.max(target.x, X_MIN));
         } else {
           s.chute = outcome.rarity;
@@ -257,7 +361,8 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered }: Props) {
     s.open = 1;
     s.busy = false;
     render();
-  }, [onGrab, onDelivered, render, say]);
+    onFinish?.(outcome);
+  }, [onGrab, onDelivered, onFinish, render, say]);
 
   // 방향 버튼에 포커스가 있을 때 Enter로 한 칸씩
   const nudge = useCallback(
@@ -318,6 +423,7 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered }: Props) {
 
   return (
     <div className="@container flex flex-col">
+      <div className="relative">
       {/* 유리창 */}
       <div className="relative aspect-[100/72] w-full overflow-hidden bg-glass" aria-label="집게 기계 내부" role="img">
         <div className="absolute inset-x-0 top-0 h-[7%] bg-glass-deep" />
@@ -384,6 +490,16 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered }: Props) {
               <path d="M62 26 L78 62 L66 92 L60 88 L68 62 L56 30 Z" fill="#C9D2D6" stroke="#2A3236" strokeWidth="3" strokeLinejoin="round" />
             </g>
           </svg>
+          {/* 블록 확인 n/3: 집게 머리 옆 (오른쪽 벽 가까이면 왼쪽에) */}
+          {s.tag && (
+            <span
+              className={`absolute whitespace-nowrap bg-marquee px-2 py-1 font-display text-[clamp(12px,1.8vw,20px)] leading-none tabular-nums text-ink-dark ${s.clawX > 76 ? "right-[78%]" : "left-[78%]"}`}
+              style={{ bottom: `${(CLAW_H * 0.72 / (s.clawTop + CLAW_H)) * 100}%` }}
+              aria-hidden
+            >
+              {s.tag}
+            </span>
+          )}
         </div>
 
         {/* 유리 반사광 (펭귄·집게 위에 겹침) */}
@@ -393,6 +509,11 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered }: Props) {
           <span className="left-[8%] w-[4%] opacity-[0.05]" />
         </div>
 
+        {s.wait && !msg && (
+          <p className="absolute left-1/2 top-[22%] z-50 -translate-x-1/2 whitespace-nowrap bg-cream px-4 py-2 font-display text-[clamp(18px,3vw,32px)] leading-none text-ink-dark" role="status">
+            {s.wait}
+          </p>
+        )}
         {msg && (
           <p
             key={msg.id}
@@ -410,6 +531,9 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered }: Props) {
           </p>
         )}
       </div>
+      {/* role="img" 안에 두면 버튼이 접근성 트리에서 사라지므로 유리창 바깥 형제로 겹친다 */}
+      {overlay && <div className="absolute inset-0 z-50 flex items-center justify-center overflow-y-auto bg-glass-deep/85 p-[4%]">{overlay}</div>}
+      </div>
 
       {/* 조작판 */}
       <div data-claw-controls className="flex items-center justify-between gap-3 bg-cabinet-deep px-[5%] py-4 @[560px]:py-5">
@@ -417,11 +541,15 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered }: Props) {
           <DirButton dir="left" disabled={busy} onHold={hold} onNudge={nudge} />
           <DirButton dir="right" disabled={busy} onHold={hold} onNudge={nudge} />
         </div>
-        <p className="hidden text-center text-[15px] leading-snug text-cream @[600px]:block">
-          ← → 로 위치를 맞추고
-          <br />
-          스페이스로 내리세요
-        </p>
+        {status ? (
+          <div className="hidden min-w-0 flex-1 justify-center @[600px]:flex">{status}</div>
+        ) : (
+          <p className="hidden text-center text-[15px] leading-snug text-cream @[600px]:block">
+            ← → 로 위치를 맞추고
+            <br />
+            스페이스로 내리세요
+          </p>
+        )}
         <button type="button" onClick={drop} disabled={busy} className="arcade-btn arcade-btn-drop">
           <span className="font-display text-[22px] leading-none sm:text-[26px]">내리기</span>
           <span className="hidden text-[12px] font-bold leading-none opacity-80 @[480px]:block">SPACE</span>
