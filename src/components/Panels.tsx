@@ -61,7 +61,7 @@ export function PityMeter({ count, limit }: { count: number; limit: number }) {
           {count} / {limit}
         </p>
       </div>
-      <p className={`mt-4 font-display leading-none ${hot ? "text-rare" : "text-marquee"} text-[44px]`}>
+      <p className={`mt-3 font-display leading-none ${hot ? "text-rare" : "text-marquee"} text-[34px]`}>
         {left <= 1 ? "다음 판 확정" : `${left}판 남음`}
       </p>
       <div

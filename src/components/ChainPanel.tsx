@@ -42,7 +42,7 @@ export function ChainPanel({ chain, busy, onConnect, onSwitch }: Props) {
           {used} / {limit}
         </p>
       </div>
-      <p className={`mt-4 font-display text-[44px] leading-none ${left === 0 ? "text-pink" : "text-marquee"}`}>
+      <p className={`mt-3 font-display text-[34px] leading-none ${left === 0 ? "text-pink" : "text-marquee"}`}>
         {left === 0 ? "오늘은 끝" : `${left}판 남음`}
       </p>
       <div
