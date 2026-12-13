@@ -1,4 +1,6 @@
-# NFT 인형뽑기
+# Pengrab (펭그랩)
+
+조작할 수 없는 펭귄 뽑기 · A provably fair penguin claw machine
 
 오락실 인형뽑기 웹 게임. 집게로 펭귄 인형을 건지면, 16자리 DNA로 생김새가 정해진 NFT 카드가 됩니다.
 두 가지 모드로 돕니다.
