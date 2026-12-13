@@ -19,7 +19,7 @@ export function PracticeBanner({ debug, chainAvailable }: Props) {
         {chainAvailable && (
           // 서비스는 처음 열 때 한 번 정해지므로 클라이언트 이동(Link)이 아니라 새로 불러와야 한다
           // eslint-disable-next-line @next/next/no-html-link-for-pages
-          <a href="/" className="practice-banner-link ml-auto text-[15px] font-extrabold">
+          <a href="/" className="practice-banner-link tap-zone ml-auto text-[15px] font-extrabold">
             실제 NFT로 뽑기
           </a>
         )}

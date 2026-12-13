@@ -841,3 +841,13 @@ body {
   pointer-events: none;
   background: repeating-linear-gradient(to right, transparent 0 calc(25% - 1px), rgb(255 244 220 / 0.4) calc(25% - 1px) 25%);
 }
+
+/* 줄 높이는 그대로 두고 누르는 영역만 44px 이상으로 넓힌다 (띠·진행 기록처럼 좁은 줄의 링크) */
+.tap-zone {
+  position: relative;
+}
+.tap-zone::after {
+  content: "";
+  position: absolute;
+  inset: -14px -6px;
+}

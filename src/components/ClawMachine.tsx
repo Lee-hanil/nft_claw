@@ -1,9 +1,23 @@
 "use client";
 
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { generateDna } from "@/lib/dna/generate";
 import type { PullOutcome, PullProgress, Rarity } from "@/lib/gacha/types";
 import { PenguinArt } from "./PenguinArt";
+
+/** 터치 기기(손가락이 주 입력)면 키보드 안내 대신 버튼 안내 */
+const COARSE = "(pointer: coarse)";
+function useCoarsePointer() {
+  return useSyncExternalStore(
+    (cb) => {
+      const mq = window.matchMedia(COARSE);
+      mq.addEventListener("change", cb);
+      return () => mq.removeEventListener("change", cb);
+    },
+    () => window.matchMedia(COARSE).matches,
+    () => false,
+  );
+}
 
 /* 좌표계: 창(window) 기준 %, x는 가운데, bottom은 아래에서부터 */
 const PLUSH_W = 15; // 창 너비 대비
@@ -418,6 +432,7 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, o
   const s = view;
   const [backPile] = useState(() => BACK_PILE.map((b) => ({ ...b, dna: generateDna() })));
   const busy = s.busy || locked;
+  const coarse = useCoarsePointer();
   const prong = 8 + s.open * 26;
   const sorted = [...s.plushes].sort((a, b) => b.b - a.b);
 
@@ -542,13 +557,20 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, o
       {/* 조작판 */}
       <div data-claw-controls className="flex items-center justify-between gap-3 bg-cabinet-deep px-[5%] py-4 @[560px]:py-5">
         <div className="flex gap-3">
-          <DirButton dir="left" disabled={busy} onHold={hold} onNudge={nudge} />
-          <DirButton dir="right" disabled={busy} onHold={hold} onNudge={nudge} />
+          <DirButton dir="left" disabled={busy} onHold={hold} onNudge={nudge} coarse={coarse} />
+          <DirButton dir="right" disabled={busy} onHold={hold} onNudge={nudge} coarse={coarse} />
         </div>
         <div className="flex min-w-0 flex-1 flex-col items-center gap-2">
           {counter}
           {status ? (
             <div className="hidden min-w-0 justify-center @[600px]:flex">{status}</div>
+          ) : coarse ? (
+            // 터치 기기: 키보드가 없으니 버튼 안내. 좁은 조작판에서도 보이게 작은 글자로
+            <p className={`whitespace-nowrap text-center text-[13px] leading-snug text-cream @[600px]:text-[15px] ${busy ? "invisible" : ""}`}>
+              화살표로 맞추고
+              <br />
+              내리기를 눌러요
+            </p>
           ) : (
             // 잠겨 있으면(유리창 안내가 떠 있을 때 등) 조작 안내는 감춘다. 자리는 그대로 둬서 버튼이 움직이지 않게
             <p className={`hidden text-center text-[15px] leading-snug text-cream @[600px]:block ${busy ? "invisible" : ""}`}>
@@ -561,7 +583,7 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, o
         {action ?? (
           <button type="button" onClick={drop} disabled={busy} className="arcade-btn arcade-btn-drop">
             <span className="font-display text-[22px] leading-none sm:text-[26px]">내리기</span>
-            <span className="hidden text-[12px] font-bold leading-none opacity-80 @[480px]:block">SPACE</span>
+            {!coarse && <span className="hidden text-[12px] font-bold leading-none opacity-80 @[480px]:block">SPACE</span>}
           </button>
         )}
       </div>
@@ -574,16 +596,17 @@ interface DirProps {
   disabled: boolean;
   onHold: (dir: "left" | "right", on: boolean) => void;
   onNudge: (dx: number) => void;
+  coarse: boolean;
 }
 
 /** 누르고 있는 동안 계속 이동, 키보드 포커스 상태에선 Enter로 한 칸 */
-function DirButton({ dir, disabled, onHold, onNudge }: DirProps) {
+function DirButton({ dir, disabled, onHold, onNudge, coarse }: DirProps) {
   const left = dir === "left";
   const release = () => onHold(dir, false);
   return (
     <button
       type="button"
-      aria-label={left ? "집게 왼쪽으로 (← 키)" : "집게 오른쪽으로 (→ 키)"}
+      aria-label={`집게 ${left ? "왼쪽" : "오른쪽"}으로${coarse ? "" : left ? " (← 키)" : " (→ 키)"}`}
       disabled={disabled}
       className="arcade-btn arcade-btn-dir"
       onPointerDown={(e) => {

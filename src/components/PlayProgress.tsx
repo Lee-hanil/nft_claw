@@ -87,12 +87,12 @@ export function PlayProgress({ progress, explorer }: { progress: ProgressView; e
         {(playLink || vrfLink) && (
           <p className="flex gap-4 text-[14px] font-bold">
             {playLink && (
-              <a href={playLink} target="_blank" rel="noreferrer" className="progress-link">
+              <a href={playLink} target="_blank" rel="noreferrer" className="progress-link tap-zone">
                 플레이 트랜잭션 ↗
               </a>
             )}
             {vrfLink && (
-              <a href={vrfLink} target="_blank" rel="noreferrer" className="progress-link">
+              <a href={vrfLink} target="_blank" rel="noreferrer" className="progress-link tap-zone">
                 난수 트랜잭션 ↗
               </a>
             )}

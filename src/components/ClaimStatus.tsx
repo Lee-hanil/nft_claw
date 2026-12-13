@@ -222,7 +222,7 @@ export function GlassNotice({ title, body, action, link, alert, autoFocus, detai
       )}
       {link && (
         <p className="mt-2">
-          <a {...linkProps(link)} className="inline-block py-2 text-[15px] font-bold underline decoration-2 underline-offset-4 hover:decoration-4">
+          <a {...linkProps(link)} className="inline-flex min-h-11 items-center text-[15px] font-bold underline decoration-2 underline-offset-4 hover:decoration-4">
             {link.label}
             {link.external && " ↗"}
           </a>

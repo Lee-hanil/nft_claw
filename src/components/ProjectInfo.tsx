@@ -28,7 +28,7 @@ export function ProjectInfo({ onChain }: { onChain: boolean }) {
             <dt className="text-[14px] text-cream/75">컨트랙트</dt>
             <dd className="mt-1 font-bold tabular-nums">
               {addressUrl ? (
-                <a href={addressUrl} target="_blank" rel="noreferrer" className="progress-link" title={config.address}>
+                <a href={addressUrl} target="_blank" rel="noreferrer" className="progress-link inline-flex min-h-11 items-center" title={config.address}>
                   {short(config.address)} ↗
                 </a>
               ) : (
@@ -45,7 +45,7 @@ export function ProjectInfo({ onChain }: { onChain: boolean }) {
           <div>
             <dt className="text-[14px] text-cream/75">소스 코드</dt>
             <dd className="mt-1 font-bold">
-              <a href={REPO} target="_blank" rel="noreferrer" className="progress-link">
+              <a href={REPO} target="_blank" rel="noreferrer" className="progress-link inline-flex min-h-11 items-center">
                 GitHub ↗
               </a>
             </dd>
