@@ -50,6 +50,13 @@ body {
   outline: 3px solid var(--color-focus);
   outline-offset: 3px;
 }
+/* 밝은 면(유리창 안내·간판·경고 띠·도감 칸) 안에서는 크림 테두리가 안 보이므로 진한 테두리 */
+.bg-cream :focus-visible,
+.bg-marquee :focus-visible,
+.bg-alert :focus-visible,
+.bg-tile :focus-visible {
+  outline-color: var(--color-ink-dark);
+}
 ::selection {
   background: var(--color-marquee);
   color: var(--color-ink-dark);

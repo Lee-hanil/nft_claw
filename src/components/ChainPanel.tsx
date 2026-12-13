@@ -33,12 +33,13 @@ export function PlaysLeft({ chain }: { chain: ChainStatus }) {
   return (
     // 휴대폰 조작판은 좁아서 숫자 위, 설명 아래로 쌓는다
     <p className="flex flex-col items-center text-center text-cream" aria-live="polite">
-      <span className={`font-display text-[clamp(24px,5cqw,30px)] leading-none tabular-nums ${left === 0 ? "text-alert" : "text-marquee"}`}>
+      {/* 0일 때 분홍은 빨간 조작판 위에서 대비가 2.4:1이라 크림 글자로 */}
+      <span className={`font-display text-[clamp(24px,5cqw,30px)] leading-none tabular-nums ${left === 0 ? "text-cream" : "text-marquee"}`}>
         {left}
         <span className="sr-only">판 남음 (오늘)</span>
       </span>
       <span className="mt-1 whitespace-nowrap text-[13px] font-bold leading-none" aria-hidden>
-        오늘 남은 판
+        {left === 0 ? "오늘은 끝" : "오늘 남은 판"}
       </span>
     </p>
   );
