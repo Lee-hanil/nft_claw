@@ -1,7 +1,9 @@
 "use client";
 
+import type { ReactNode } from "react";
 import type { ChainStatus } from "@/lib/gacha/types";
 import { GlassNotice, SEPOLIA_FAUCET } from "./ClaimStatus";
+import { Meter } from "./Panels";
 
 /** 하루 한도는 UTC 0시에 초기화 = 한국시간 오전 9시 */
 export const DAILY_RESET_LABEL = "매일 오전 9시(한국시간) 초기화";
@@ -21,19 +23,20 @@ interface Props {
   onSwitch: () => void;
 }
 
-/** 사이드바: 지갑 + 오늘 남은 판 */
-export function ChainPanel({ chain, busy, onConnect, onSwitch }: Props) {
+/** 사이드바: 오늘 남은 판 + 천장(children) + 지갑 */
+export function ChainPanel({ chain, busy, onConnect, onSwitch, children }: Props & { children?: ReactNode }) {
   const { used, limit } = chain.daily;
   const global = chain.global;
   const globalLeft = Math.max(0, global.limit - global.used);
   // 남은 판은 내 한도와 전체 한도 중 작은 쪽
   const left = Math.min(Math.max(0, limit - used), globalLeft);
   const globalBinds = globalLeft < limit - used;
-  const ratio = limit ? Math.min(1, used / limit) : 1;
   const addressLink = chain.account && chain.explorer ? `${chain.explorer}/address/${chain.account}` : null;
 
   return (
-    <section aria-labelledby="chain-h" className="bg-panel p-5 sm:p-6">
+    <section aria-labelledby="chain-h" className="chain-panel bg-panel p-5 sm:p-6">
+      <div className="chain-panel-cols">
+      <div>
       <div className="flex items-baseline justify-between gap-4">
         <h2 id="chain-h" className="font-display text-[28px] leading-none text-cream">
           오늘의 플레이
@@ -45,16 +48,7 @@ export function ChainPanel({ chain, busy, onConnect, onSwitch }: Props) {
       <p className={`mt-3 font-display text-[34px] leading-none ${left === 0 ? "text-alert" : "text-marquee"}`}>
         {left === 0 ? "오늘은 끝" : `${left}판 남음`}
       </p>
-      <div
-        className="mt-4 h-4 w-full bg-track"
-        role="progressbar"
-        aria-label="오늘 사용한 판"
-        aria-valuemin={0}
-        aria-valuemax={limit}
-        aria-valuenow={used}
-      >
-        <div className="h-full bg-marquee" style={{ width: `${ratio * 100}%`, transition: "width .4s" }} />
-      </div>
+      <Meter value={used} max={limit} label="오늘 사용한 판" zeroText="오늘 아직 0판" />
       <p className="mt-4 text-[15px] leading-relaxed text-cream/80">
         하루 {limit}판, {DAILY_RESET_LABEL}
       </p>
@@ -77,6 +71,10 @@ export function ChainPanel({ chain, busy, onConnect, onSwitch }: Props) {
             ? `오늘 전체 판이 다 찼어요 (모두 합쳐 ${global.limit}판)`
             : `모두 합쳐 오늘 ${global.used} / ${global.limit}판`}
       </p>
+      </div>
+
+      {children}
+      </div>
 
       <div className="mt-5 flex flex-wrap items-center justify-between gap-3 bg-track px-4 py-3 text-[15px] text-cream">
         {!chain.walletAvailable ? (

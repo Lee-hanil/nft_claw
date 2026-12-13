@@ -252,6 +252,28 @@ body {
   .game-side > :last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
+  /* 오늘의 플레이(+천장)는 한 줄을 다 쓰고 안에서 두 단으로. 그 뒤 패널부터 짝을 맞춘다 */
+  .game-side > .chain-panel {
+    grid-column: 1 / -1;
+  }
+  .game-side:has(> .chain-panel) > :last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+  .game-side:has(> .chain-panel) > :last-child:nth-child(even) {
+    grid-column: 1 / -1;
+  }
+  .chain-panel-cols {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 32px;
+  }
+  .chain-panel-cols > .pity-embedded {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+    padding-left: 32px;
+    border-left: 1px solid var(--color-line);
+  }
 }
 /* 기계(최소 약 650px) + 사이드바(360px)가 한 줄에 들어갈 때만 나란히 */
 @media (min-width: 1100px) {
@@ -784,4 +806,17 @@ body {
   .strobe {
     background: #2a0700;
   }
+}
+
+/* 진행 바: 비어 있어도 트랙이 보이게 (테두리는 패널 대비 3:1 이상) */
+.meter-track {
+  background: var(--color-track);
+  box-shadow: inset 0 0 0 1px rgb(255 244 220 / 0.4);
+}
+/* 4등분 눈금 (채운 부분 위에도 보이게 맨 위에) */
+.meter-ticks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(to right, transparent 0 calc(25% - 1px), rgb(255 244 220 / 0.4) calc(25% - 1px) 25%);
 }

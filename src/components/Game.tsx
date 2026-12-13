@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { readChainConfig, tokenUrl } from "@/lib/chain/config";
 import { injectedWallet } from "@/lib/chain/wallet";
 import { createChainGachaService } from "@/lib/gacha/chainService";
+import { TRAIT_PARTS } from "@/lib/dna/traits";
 import { getRates } from "@/lib/gacha/config";
 import { IS_DEV_BUILD, pickMode } from "@/lib/gacha/mode";
 import { type GachaError, toGachaError } from "@/lib/gacha/errors";
@@ -15,6 +16,7 @@ import { ClaimStatus, type ClaimView, InfoNotice, PullErrorNotice } from "./Clai
 import { ClawMachine } from "./ClawMachine";
 import { Collection } from "./Collection";
 import { NftCardThumb } from "./NftCard";
+import { TraitPreview } from "./PenguinArt";
 import { PityMeter, RatesTable } from "./Panels";
 import { PracticeBanner } from "./PracticeBanner";
 import { mergeProgress, PlayProgress, PlayProgressCompact, type ProgressView } from "./PlayProgress";
@@ -321,9 +323,12 @@ export function Game() {
               busy={walletBusy}
               onConnect={connectWallet}
               onSwitch={switchNetwork}
-            />
+            >
+              {/* 천장은 오늘의 플레이 카드 안에 (따로 두면 카드 높이가 들쭉날쭉) */}
+              <PityMeter count={view.pityCount} limit={rates.pityLimit} embedded />
+            </ChainPanel>
           )}
-          <PityMeter count={view.pityCount} limit={rates.pityLimit} />
+          {!chain && <PityMeter count={view.pityCount} limit={rates.pityLimit} />}
           <RatesTable rates={rates} debug={debug} />
           <section aria-labelledby="last-h" className="bg-panel p-5 sm:p-6">
             <h2 id="last-h" className="font-display text-[28px] leading-none text-cream">
@@ -352,9 +357,19 @@ export function Game() {
                 </span>
               </button>
             ) : (
-              <p className="mt-4 text-[16px] leading-relaxed text-cream">
-                아직 없습니다. 지금까지 {view.totalPulls}판.
-              </p>
+              <>
+                {/* 빈 칸 5개: 건진 펭귄이 여기에 쌓인다는 걸 보여 준다 (도감의 미발견 칸과 같은 실루엣) */}
+                <ul className="mt-4 grid grid-cols-5 gap-2" aria-hidden>
+                  {Array.from({ length: 5 }, (_, i) => (
+                    <li key={i} className="meter-track flex aspect-[3/4] items-center justify-center p-1.5">
+                      <TraitPreview part="body" variantId={TRAIT_PARTS[0].variants[0].id} found={false} className="h-full w-full opacity-70" />
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-3 text-[16px] leading-relaxed text-cream">
+                  {view.totalPulls === 0 ? "첫 펭귄을 건지면 여기에 나타나요." : `아직 못 건졌어요. 지금까지 ${view.totalPulls}판.`}
+                </p>
+              </>
             )}
           </section>
           {debug && service.dev && (

@@ -92,7 +92,7 @@ export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpe
                 <details key={part.key} className="group bg-panel">
                   <summary className="flex min-h-14 cursor-pointer list-none items-center gap-4 px-4 py-3 sm:px-5 [&::-webkit-details-marker]:hidden">
                     <h4 className="text-[20px] font-extrabold">{part.label}</h4>
-                    <span className="h-2 flex-1 bg-track" aria-hidden>
+                    <span className="meter-track h-2 flex-1" aria-hidden>
                       <span className="block h-full bg-marquee" style={{ width: `${(got.size / part.variants.length) * 100}%` }} />
                     </span>
                     <span className="text-[15px] tabular-nums text-cream/80">
