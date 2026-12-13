@@ -431,9 +431,9 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, o
         <div className="light-cone pointer-events-none absolute inset-x-[6%] top-[7%] bottom-0" aria-hidden />
         <div className={`top-light absolute left-[6%] right-[6%] top-[5.6%] h-[1.6%] ${s.chute ? `top-light-${s.chute}` : ""}`} aria-hidden />
         {/* 레일 */}
-        <div className="absolute left-[4%] right-[4%] top-[3.2%] h-[1.4%] bg-[#0A1519]" />
+        <div className="absolute left-[4%] right-[4%] top-[3.2%] h-[1.4%] bg-rail" />
         {/* 바닥 */}
-        <div className="absolute inset-x-0 bottom-0 h-[16%] bg-[#0D2329]" />
+        <div className="absolute inset-x-0 bottom-0 h-[16%] bg-glass-floor" />
         {/* 출구 칸 */}
         <div className="absolute bottom-0 left-0 h-[38%] w-[23%] bg-glass-deep" />
         <div className="absolute bottom-0 h-[38%] w-[2%] bg-cabinet" style={{ left: `${WALL_X - 2}%` }} />
@@ -479,7 +479,7 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, o
 
         {/* 집게 */}
         <div className="absolute top-0 z-40 w-[14%] -translate-x-1/2" style={{ left: `${s.clawX}%`, height: `${s.clawTop + CLAW_H}%` }}>
-          <div className="absolute left-1/2 top-0 w-[4px] -translate-x-1/2 bg-[#C9D2D6]" style={{ height: `${(s.clawTop / (s.clawTop + CLAW_H)) * 100 + 4}%` }} />
+          <div className="absolute left-1/2 top-0 w-[4px] -translate-x-1/2 bg-cable" style={{ height: `${(s.clawTop / (s.clawTop + CLAW_H)) * 100 + 4}%` }} />
           <svg viewBox="0 0 100 100" className="absolute bottom-0 left-0 w-full" style={{ height: `${(CLAW_H / (s.clawTop + CLAW_H)) * 100}%` }} aria-hidden>
             <rect x="30" y="0" width="40" height="26" fill="#E3E8EA" stroke="#2A3236" strokeWidth="3" />
             <rect x="30" y="18" width="40" height="8" fill="#FFCC1F" />
@@ -526,7 +526,7 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, o
           </p>
         )}
         {pityNext && !s.busy && (
-          <p className="absolute right-[3%] top-[10%] z-50 bg-rare px-3 py-1.5 font-display text-[clamp(13px,1.6vw,18px)] text-ink-dark">
+          <p className="absolute right-[3%] top-[10%] z-50 bg-grade-rare px-3 py-1.5 font-display text-[clamp(13px,1.6vw,18px)] text-ink-dark">
             다음 판 레어 확정
           </p>
         )}

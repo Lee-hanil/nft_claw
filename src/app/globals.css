@@ -1,19 +1,36 @@
 @import "tailwindcss";
 
 @theme {
+  /* 화면 색은 모두 여기서만 정한다. 한 색은 한 가지 뜻으로만 쓴다. */
+  /* 바탕 */
   --color-ground: #121016;
   --color-panel: #1D1A22;
+  --color-track: #2E2A35; /* 진행 바 트랙, 미발견 칸 */
+  --color-line: #34303B; /* 표 구분선 */
+  --color-cream: #FFF4DC; /* 본문 글자, 밝은 면 */
+  --color-ink-dark: #17120E; /* 밝은 면 위 글자 */
+  /* 기계 */
   --color-cabinet: #D42A20;
   --color-cabinet-deep: #A81D16;
-  --color-marquee: #FFCC1F;
-  --color-cream: #FFF4DC;
-  --color-ink-dark: #17120E;
   --color-glass: #123139;
   --color-glass-deep: #0B2026;
-  --color-common: #7BD77A;
-  --color-rare: #2FC6F2;
-  --color-legend: #FFC21A;
-  --color-pink: #FF4F9A;
+  --color-glass-floor: #0D2329;
+  --color-rail: #0A1519;
+  --color-cable: #C9D2D6;
+  --color-tile: #F3E6C8; /* 도감에서 찾은 칸 */
+  /* 강조: 간판, 핵심 숫자, 진행, 당첨, NEW */
+  --color-marquee: #FFCC1F;
+  /* 펭귄 등급 (일반·레어·전설) 전용 */
+  --color-grade-common: #7BD77A;
+  --color-grade-rare: #2FC6F2;
+  --color-grade-legend: #FF8A1F;
+  /* 주의: 실패, 연습 모드, 다른 네트워크, 남은 판 0 */
+  --color-alert: #FF4F9A;
+  /* 키보드 포커스 */
+  --color-focus: #FFF4DC;
+  /* 결과 공개 배경 */
+  --color-stage: #0D0B10;
+  --color-stage-rare: #0B1520;
   --font-display: var(--font-bhs), "Black Han Sans", sans-serif;
   --font-sans: var(--font-gothic), "Apple SD Gothic Neo", sans-serif;
 }
@@ -30,7 +47,7 @@ body {
   word-break: keep-all; /* 한글은 어절 단위로 줄바꿈 */
 }
 :focus-visible {
-  outline: 3px solid var(--color-rare);
+  outline: 3px solid var(--color-focus);
   outline-offset: 3px;
 }
 ::selection {
@@ -167,7 +184,7 @@ body {
   animation: progress-blink 1s steps(2, jump-none) infinite;
 }
 .progress-todo {
-  background: #3a3440;
+  background: var(--color-track);
 }
 @keyframes progress-blink {
   50% {
@@ -255,7 +272,7 @@ body {
 .rates td {
   text-align: left;
   padding: 10px 0;
-  border-bottom: 1px solid #34303b;
+  border-bottom: 1px solid var(--color-line);
 }
 .rates thead th {
   font-weight: 700;
@@ -269,18 +286,18 @@ body {
 
 /* ── 기계 안 ───────────────────────── */
 .chute-light {
-  background: #0a1519;
+  background: var(--color-rail);
   transition: background-color 0.2s;
 }
 .chute-common {
-  background: var(--color-common);
+  background: var(--color-grade-common);
 }
 .chute-rare {
-  background: var(--color-rare);
+  background: var(--color-grade-rare);
   animation: blink 0.18s steps(1) infinite;
 }
 .chute-legendary {
-  background: var(--color-legend);
+  background: var(--color-grade-legend);
   animation: blink 0.1s steps(1) infinite;
 }
 @keyframes blink {
@@ -299,14 +316,14 @@ body {
   animation: hum 3.2s ease-in-out infinite;
 }
 .top-light-common {
-  background: var(--color-common);
+  background: var(--color-grade-common);
 }
 .top-light-rare {
-  background: var(--color-rare);
+  background: var(--color-grade-rare);
   animation: blink 0.3s steps(1) infinite;
 }
 .top-light-legendary {
-  background: var(--color-legend);
+  background: var(--color-grade-legend);
   animation: blink 0.34s steps(1) infinite;
 }
 @keyframes hum {
@@ -575,7 +592,7 @@ body {
   top: -8px;
   right: -8px;
   padding: 4px 8px;
-  background: var(--color-pink);
+  background: var(--color-marquee);
   color: var(--color-ink-dark);
   font-family: var(--font-display);
   font-size: 14px;
@@ -623,7 +640,7 @@ body {
   animation: flash 0.6s ease-out forwards;
 }
 .flash-common {
-  background: var(--color-common);
+  background: var(--color-grade-common);
   animation-duration: 0.35s;
 }
 .flash-rare {
@@ -655,7 +672,7 @@ body {
   background: repeating-conic-gradient(rgb(47 198 242 / 0.22) 0 8deg, transparent 8deg 22deg); /* taste-skill-ignore: 경계가 끊기는 단색 방사 줄무늬 (블렌딩 없음) */
 }
 .rays-legend {
-  background: repeating-conic-gradient(#ffc21a 0 6deg, transparent 6deg 11deg, #d42a20 11deg 17deg, transparent 17deg 22deg); /* taste-skill-ignore: 경계가 끊기는 단색 방사 줄무늬 (블렌딩 없음) */
+  background: repeating-conic-gradient(var(--color-grade-legend) 0 6deg, transparent 6deg 11deg, var(--color-cabinet) 11deg 17deg, transparent 17deg 22deg); /* taste-skill-ignore: 경계가 끊기는 단색 방사 줄무늬 (블렌딩 없음) */
   animation-duration: 6s;
 }
 @keyframes spin {
@@ -689,7 +706,7 @@ body {
   left: 0;
   right: 0;
   overflow: hidden;
-  background: var(--color-legend);
+  background: var(--color-grade-legend);
   color: var(--color-ink-dark);
   font-family: var(--font-display);
   font-size: clamp(22px, 3.5vw, 40px);
@@ -700,7 +717,7 @@ body {
 }
 .ticker-rev {
   background: var(--color-cabinet);
-  color: var(--color-legend);
+  color: var(--color-cream);
 }
 .ticker-track {
   display: inline-block;

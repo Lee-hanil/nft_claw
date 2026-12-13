@@ -42,11 +42,11 @@ export function ChainPanel({ chain, busy, onConnect, onSwitch }: Props) {
           {used} / {limit}
         </p>
       </div>
-      <p className={`mt-3 font-display text-[34px] leading-none ${left === 0 ? "text-pink" : "text-marquee"}`}>
+      <p className={`mt-3 font-display text-[34px] leading-none ${left === 0 ? "text-alert" : "text-marquee"}`}>
         {left === 0 ? "오늘은 끝" : `${left}판 남음`}
       </p>
       <div
-        className="mt-4 h-4 w-full bg-[#2A2530]"
+        className="mt-4 h-4 w-full bg-track"
         role="progressbar"
         aria-label="오늘 사용한 판"
         aria-valuemin={0}
@@ -78,7 +78,7 @@ export function ChainPanel({ chain, busy, onConnect, onSwitch }: Props) {
             : `모두 합쳐 오늘 ${global.used} / ${global.limit}판`}
       </p>
 
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 bg-[#2A2530] px-4 py-3 text-[15px] text-cream">
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 bg-track px-4 py-3 text-[15px] text-cream">
         {!chain.walletAvailable ? (
           <>
             <span>브라우저 지갑이 없습니다</span>
@@ -106,7 +106,7 @@ export function ChainPanel({ chain, busy, onConnect, onSwitch }: Props) {
               )}{" "}
               ·{" "}
               {/* networkName은 이 앱이 쓰는 네트워크라, 지갑이 다른 곳에 있으면 그 이름을 붙이지 않는다 */}
-              {chain.wrongNetwork ? <span className="font-bold text-pink">다른 네트워크</span> : chain.networkName}
+              {chain.wrongNetwork ? <span className="font-bold text-alert">다른 네트워크</span> : chain.networkName}
             </span>
             {chain.wrongNetwork && (
               <button type="button" className="progress-link min-h-11 font-bold disabled:opacity-60" onClick={onSwitch} disabled={busy}>

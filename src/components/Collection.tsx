@@ -1,7 +1,8 @@
 import { decodeDna } from "@/lib/dna/decode";
-import { TRAIT_PARTS, TRAIT_RARITY_LABEL } from "@/lib/dna/traits";
+import { TRAIT_PARTS } from "@/lib/dna/traits";
 import type { OwnedPenguin, Rarity } from "@/lib/gacha/types";
-import { NftCardThumb, TRAIT_RARITY_BG } from "./NftCard";
+import { NftCardThumb } from "./NftCard";
+import { traitStarLabel, traitStarText } from "./traitStars";
 import { TraitPreview } from "./PenguinArt";
 import { ProjectInfo } from "./ProjectInfo";
 
@@ -82,6 +83,7 @@ export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpe
               {totalFound} / {totalVariants} 발견
             </p>
           </div>
+          <p className="mt-3 text-[15px] leading-relaxed text-cream/80">특성 희귀도는 ★1(흔함)부터 ★5(가장 드묾)까지 별 개수로 표시합니다.</p>
           {/* 부위마다 접어 둔다: 다 펼치면 빈 도감만 휴대폰 화면 몇 장을 차지한다 */}
           <div className="mt-8 grid items-start gap-x-10 gap-y-3 lg:grid-cols-2">
             {TRAIT_PARTS.map((part) => {
@@ -90,7 +92,7 @@ export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpe
                 <details key={part.key} className="group bg-panel">
                   <summary className="flex min-h-14 cursor-pointer list-none items-center gap-4 px-4 py-3 sm:px-5 [&::-webkit-details-marker]:hidden">
                     <h4 className="text-[20px] font-extrabold">{part.label}</h4>
-                    <span className="h-2 flex-1 bg-[#2E2A35]" aria-hidden>
+                    <span className="h-2 flex-1 bg-track" aria-hidden>
                       <span className="block h-full bg-marquee" style={{ width: `${(got.size / part.variants.length) * 100}%` }} />
                     </span>
                     <span className="text-[15px] tabular-nums text-cream/80">
@@ -105,14 +107,14 @@ export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpe
                     {part.variants.map((v) => {
                       const has = got.has(v.id);
                       return (
-                        <li key={v.id} className="flex flex-col" aria-label={has ? `${v.name}, ${TRAIT_RARITY_LABEL[v.rarity]}` : `미발견, ${TRAIT_RARITY_LABEL[v.rarity]}`}>
-                          <div className={`dex-tile flex aspect-square items-center justify-center overflow-hidden p-1.5 ${has ? "bg-[#F3E6C8]" : "bg-[#2E2A35]"}`}>
+                        <li key={v.id} className="flex flex-col" aria-label={`${has ? v.name : "미발견"}, ${traitStarLabel(v.rarity)}`}>
+                          <div className={`dex-tile flex aspect-square items-center justify-center overflow-hidden p-1.5 ${has ? "bg-tile" : "bg-track"}`}>
                             <TraitPreview part={part.key} variantId={v.id} found={has} className="h-full w-full" />
                           </div>
                           <div className="flex min-h-[40px] flex-col gap-1 pt-1.5">
                             <span className={`truncate text-[13px] font-bold leading-tight ${has ? "" : "text-cream/50"}`}>{has ? v.name : "미발견"}</span>
-                            <span className={`self-start px-1.5 text-[12px] font-bold leading-[17px] text-ink-dark ${TRAIT_RARITY_BG[v.rarity]}`}>
-                              {TRAIT_RARITY_LABEL[v.rarity]}
+                            <span className="self-start bg-cream px-1.5 text-[14px] font-bold leading-[20px] tabular-nums text-ink-dark" aria-hidden>
+                              {traitStarText(v.rarity)}
                             </span>
                           </div>
                         </li>

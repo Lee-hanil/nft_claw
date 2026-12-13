@@ -43,7 +43,7 @@ export function ClaimStatus({ serial, claim, onRetry }: Props) {
     <section
       aria-labelledby="claim-h"
       role={failed ? "alert" : "status"}
-      className={`m-auto w-full max-w-[440px] p-4 text-ink-dark sm:p-6 ${failed ? "bg-pink" : "bg-cream"}`}
+      className={`m-auto w-full max-w-[440px] p-4 text-ink-dark sm:p-6 ${failed ? "bg-alert" : "bg-cream"}`}
     >
       <h2 id="claim-h" className="font-display text-[clamp(22px,4.4cqw,34px)] leading-none">
         {title}
@@ -184,7 +184,7 @@ export function GlassNotice({ title, body, action, link, alert, autoFocus, detai
       aria-labelledby={id}
       role={alert ? "alert" : "status"}
       // m-auto: 유리창보다 길어지면(휴대폰에서 자세히를 펼칠 때 등) 위가 잘리지 않고 스크롤된다
-      className={`m-auto w-full max-w-[440px] p-4 text-ink-dark sm:p-6 ${alert ? "bg-pink" : "bg-cream"}`}
+      className={`m-auto w-full max-w-[440px] p-4 text-ink-dark sm:p-6 ${alert ? "bg-alert" : "bg-cream"}`}
     >
       <h2 id={id} className="font-display text-[clamp(22px,4.4cqw,34px)] leading-none">
         {title}

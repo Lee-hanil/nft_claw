@@ -2,24 +2,17 @@
 
 import type { PointerEvent } from "react";
 import { decodeDna, formatDna, penguinName } from "@/lib/dna/decode";
-import { TRAIT_PARTS, TRAIT_RARITY_LABEL, type TraitRarity } from "@/lib/dna/traits";
+import { TRAIT_PARTS } from "@/lib/dna/traits";
 import { RARITY_LABEL } from "@/lib/gacha/config";
 import type { OwnedPenguin, Rarity } from "@/lib/gacha/types";
 import { PenguinArt } from "./PenguinArt";
+import { traitStarLabel, traitStarText } from "./traitStars";
 
 const FRAME = {
-  common: "bg-common text-ink-dark",
-  rare: "bg-rare text-ink-dark",
-  legendary: "bg-legend text-ink-dark card-legend",
+  common: "bg-grade-common text-ink-dark",
+  rare: "bg-grade-rare text-ink-dark",
+  legendary: "bg-grade-legend text-ink-dark card-legend",
 } as const;
-
-export const TRAIT_RARITY_BG: Record<TraitRarity, string> = {
-  common: "bg-[#C9C1B2]",
-  uncommon: "bg-common",
-  rare: "bg-rare",
-  epic: "bg-pink",
-  legendary: "bg-legend",
-};
 
 /* 반짝임 별 위치 (카드 테두리 근처, %) */
 const SPARKLES = {
@@ -39,7 +32,7 @@ function CardFx({ rarity, small }: { rarity: Rarity; small?: boolean }) {
           <span className="fx-glitter" aria-hidden />
         </>
       )}
-      <span className={`fx-border ${rarity === "legendary" ? "fx-border-legend" : "fx-border-rare"} ${small ? "fx-border-sm" : ""}`} aria-hidden />
+      <span className={`fx-border ${rarity === "legendary" ? "fx-border-grade-legend" : "fx-border-grade-rare"} ${small ? "fx-border-sm" : ""}`} aria-hidden />
       {stars.map(([x, y], i) => (
         <span
           key={i}
@@ -114,7 +107,9 @@ export function NftCardFront({ owned }: { owned: OwnedPenguin }) {
               <dt className="text-[12px] font-bold leading-tight opacity-75">{part.label}</dt>
               <dd className="flex items-center gap-1 text-[13px] font-bold leading-tight">
                 <span className="truncate">{tr.name}</span>
-                <span className={`shrink-0 px-1 text-[12px] leading-[17px] ${TRAIT_RARITY_BG[tr.rarity]}`}>{TRAIT_RARITY_LABEL[tr.rarity]}</span>
+                <span className="shrink-0 bg-ink-dark px-1 text-[12px] leading-[17px] tabular-nums text-cream" aria-label={traitStarLabel(tr.rarity)}>
+                  {traitStarText(tr.rarity)}
+                </span>
               </dd>
             </div>
           );

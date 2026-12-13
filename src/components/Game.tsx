@@ -358,7 +358,7 @@ export function Game() {
             )}
           </section>
           {debug && service.dev && (
-            <section aria-labelledby="dev-h" className="bg-pink p-5 text-ink-dark sm:p-6">
+            <section aria-labelledby="dev-h" className="bg-alert p-5 text-ink-dark sm:p-6">
               <h2 id="dev-h" className="font-display text-[24px] leading-none">
                 개발자 모드
               </h2>
