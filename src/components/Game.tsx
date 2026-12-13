@@ -11,7 +11,7 @@ import { type GachaError, toGachaError } from "@/lib/gacha/errors";
 import { nextPending, visibleState } from "@/lib/gacha/reveal";
 import { createLocalGachaService, type GachaService, type PullResult } from "@/lib/gacha/service";
 import type { GachaState, OwnedPenguin, PullOutcome, PullProgress } from "@/lib/gacha/types";
-import { ChainGate, ChainPanel, GateAction, gateKind } from "./ChainPanel";
+import { ChainGate, ChainPanel, GateAction, gateKind, PlaysLeft } from "./ChainPanel";
 import { ClaimStatus, type ClaimView, InfoNotice, PullErrorNotice } from "./ClaimStatus";
 import { ClawMachine } from "./ClawMachine";
 import { Collection } from "./Collection";
@@ -272,29 +272,29 @@ export function Game() {
       <div id="stage" inert={overlayOpen}>
       {/* 지갑 칩: 페이지 오른쪽 위 한 곳에서 주소·네트워크를 본다 (체인 모드) */}
       {chain && (
-        <div className="mx-auto flex max-w-[1360px] justify-end px-4 pt-3 sm:px-8">
+        <div className="page flex justify-end pt-3">
           <WalletChip chain={chain} busy={walletBusy} onConnect={connectWallet} onSwitch={switchNetwork} />
         </div>
       )}
-      <main className={`game-layout mx-auto max-w-[1360px] px-4 pb-20 sm:px-8 ${chain ? "pt-3" : "pt-6 lg:pt-8"}`}>
+      <main className={`game-layout page pb-20 ${chain ? "pt-3" : "pt-6 lg:pt-8"}`}>
         {/* 기계 본체 */}
         <div className="cabinet @container bg-cabinet p-3 sm:p-5">
-          <header className="marquee relative bg-marquee px-5 py-6 text-center sm:py-7">
+          <header className="marquee relative bg-marquee px-5 py-[26px] text-center">
             <div className="bulbs" aria-hidden>
               {Array.from({ length: BULBS }, (_, i) => (
                 <span key={i} style={{ left: `${(i / (BULBS - 1)) * 100}%`, animationDelay: `${(i % 3) * 0.25}s` }} />
               ))}
             </div>
-            <h1 className="font-display text-[clamp(36px,11cqw,84px)] leading-[0.9] tracking-[-0.02em] text-cabinet">Pengrab</h1>
-            <p className="mt-4 text-[17px] font-bold leading-snug text-ink-dark sm:text-[19px]">조작할 수 없는 펭귄 뽑기</p>
+            <h1 className="font-display text-[clamp(36px,9cqw,64px)] leading-[0.9] tracking-[-0.02em] text-cabinet">Pengrab</h1>
+            <p className="mt-2 text-[16px] font-bold leading-snug text-ink-dark sm:text-[18px]">조작할 수 없는 펭귄 뽑기</p>
             {/* 체인 모드에서만: 연습 모드는 브라우저가 흉내 내는 것이라 VRF 판정이 아니다 */}
             {onChain && chain && (
-              <p className="mt-1.5 text-[14px] font-bold leading-snug text-cabinet-deep sm:text-[15px]">
+              <p className="mt-1 text-[14px] font-bold leading-snug text-cabinet-deep sm:text-[15px]">
                 {chain.networkName === "Foundry" ? "로컬 체인" : `${chain.networkName} 테스트넷`} · Chainlink VRF로 판정
               </p>
             )}
           </header>
-          <div className="mt-3 sm:mt-5">
+          <div className="mt-3 sm:mt-4">
             <ClawMachine
               // 결과를 기다리는 요청이 있으면 새로 뽑지 않는다 (컨트랙트도 주소당 요청 하나)
               locked={overlayOpen || !!pending || pullError?.code === "timeout" || !!gate}
@@ -303,6 +303,7 @@ export function Game() {
               onDelivered={onDelivered}
               onFinish={onFinish}
               status={(onChain || debug) && playing && progress ? <PlayProgressCompact progress={progress} /> : null}
+              counter={chain ? <PlaysLeft chain={chain} /> : null}
               action={
                 chain && (gate === "connect" || gate === "network") && !overlayOpen && !pending ? (
                   <GateAction kind={gate} chain={chain} busy={walletBusy} onConnect={connectWallet} onSwitch={switchNetwork} />

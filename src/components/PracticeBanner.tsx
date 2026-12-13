@@ -11,7 +11,7 @@ interface Props {
 export function PracticeBanner({ debug, chainAvailable }: Props) {
   return (
     <aside aria-label="연습 모드 안내" className="practice-banner bg-alert text-ink-dark">
-      <div className="mx-auto flex max-w-[1360px] flex-wrap items-baseline gap-x-4 gap-y-1 px-4 py-2.5 sm:px-8">
+      <div className="page flex flex-wrap items-baseline gap-x-4 gap-y-1 py-2.5">
         <p className="text-[17px] font-extrabold leading-tight sm:text-[18px]">연습 모드 · NFT가 아니에요</p>
         <p className="hidden text-[15px] font-bold leading-snug sm:block">
           {debug ? "개발자 모드라 확률이 올라가 있어요. " : ""}뽑은 펭귄은 이 브라우저에만 저장됩니다.

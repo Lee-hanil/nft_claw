@@ -36,7 +36,7 @@ export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpe
 
   return (
     <section id="collection" aria-labelledby="col-h" className="text-cream">
-      <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-8 sm:px-8 sm:pb-24 sm:pt-12">
+      <div className="page pb-16 pt-8 sm:pb-24 sm:pt-12">
         <div className="flex flex-wrap items-end justify-between gap-6">
           <h2 id="col-h" className="text-[clamp(28px,4vw,40px)] font-extrabold leading-tight tracking-[-0.02em]">
             내 펭귄
@@ -49,9 +49,23 @@ export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpe
         </div>
 
         {collection.length === 0 ? (
-          <p className="mt-8 max-w-[52ch] bg-panel p-6 text-[18px] leading-relaxed">
-            아직 뽑은 펭귄이 없습니다. 위 기계에서 집게를 내려 첫 펭귄을 건져 보세요. 뽑은 펭귄은 {onChain ? "지갑에 NFT로 기록됩니다 (전송 불가)" : "이 브라우저에 저장됩니다"}.
-          </p>
+          // 빈 상태도 목록과 같은 폭·같은 칸: 펭귄이 들어올 자리를 실루엣으로 보여 준다
+          <div className="mt-10 bg-panel p-5 sm:p-6">
+            <ul className="grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-8" aria-hidden>
+              {Array.from({ length: 8 }, (_, i) => (
+                <li
+                  key={i}
+                  className={`meter-track aspect-[3/4] items-center justify-center p-3 ${i >= 5 ? "hidden lg:flex" : i >= 3 ? "hidden sm:flex" : "flex"}`}
+                >
+                  <TraitPreview part="body" variantId={TRAIT_PARTS[0].variants[0].id} found={false} className="h-full w-full opacity-70" />
+                </li>
+              ))}
+            </ul>
+            <p className="mt-5 max-w-[60ch] text-[18px] leading-relaxed">
+              아직 뽑은 펭귄이 없습니다. 위 기계에서 집게를 내려 첫 펭귄을 건져 보세요. 뽑은 펭귄은{" "}
+              {onChain ? "지갑에 NFT로 기록됩니다 (전송 불가)" : "이 브라우저에 저장됩니다"}.
+            </p>
+          </div>
         ) : (
           <ul className="mt-10 grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-8">
             {collection.slice(0, SHOW_MAX).map((o) => (

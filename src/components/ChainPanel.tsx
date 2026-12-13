@@ -21,13 +21,35 @@ interface Props {
   onSwitch: () => void;
 }
 
+/** 오늘 남은 판: 내 하루 한도와 모두 합친 한도 중 작은 쪽 */
+export function playsLeft(chain: ChainStatus) {
+  const globalLeft = Math.max(0, chain.global.limit - chain.global.used);
+  return Math.min(Math.max(0, chain.daily.limit - chain.daily.used), globalLeft);
+}
+
+/** 조작판 가운데 남은 판 수 (첫 화면에서 보이게) */
+export function PlaysLeft({ chain }: { chain: ChainStatus }) {
+  const left = playsLeft(chain);
+  return (
+    // 휴대폰 조작판은 좁아서 숫자 위, 설명 아래로 쌓는다
+    <p className="flex flex-col items-center text-center text-cream" aria-live="polite">
+      <span className={`font-display text-[clamp(24px,5cqw,30px)] leading-none tabular-nums ${left === 0 ? "text-alert" : "text-marquee"}`}>
+        {left}
+        <span className="sr-only">판 남음 (오늘)</span>
+      </span>
+      <span className="mt-1 whitespace-nowrap text-[13px] font-bold leading-none" aria-hidden>
+        오늘 남은 판
+      </span>
+    </p>
+  );
+}
+
 /** 사이드바: 오늘 남은 판 + 천장(children). 지갑은 페이지 위 WalletChip */
 export function ChainPanel({ chain, children }: { chain: ChainStatus; children?: ReactNode }) {
   const { used, limit } = chain.daily;
   const global = chain.global;
   const globalLeft = Math.max(0, global.limit - global.used);
-  // 남은 판은 내 한도와 전체 한도 중 작은 쪽
-  const left = Math.min(Math.max(0, limit - used), globalLeft);
+  const left = playsLeft(chain);
   const globalBinds = globalLeft < limit - used;
 
   return (

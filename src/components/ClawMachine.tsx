@@ -126,9 +126,11 @@ interface Props {
   status?: ReactNode;
   /** 내리기 버튼 자리에 대신 둘 버튼 (지갑 연결·네트워크 전환) */
   action?: ReactNode;
+  /** 조작판 가운데에 늘 보이는 남은 판 수 (체인 모드) */
+  counter?: ReactNode;
 }
 
-export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, overlay, status, action }: Props) {
+export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, overlay, status, action, counter }: Props) {
   // 게임 루프는 가변 객체(g)를 직접 움직이고, 화면은 매 프레임 찍은 스냅샷(view)으로 그린다
   const [initial] = useState(createGame);
   const g = useRef<Game>(initial);
@@ -543,16 +545,19 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, o
           <DirButton dir="left" disabled={busy} onHold={hold} onNudge={nudge} />
           <DirButton dir="right" disabled={busy} onHold={hold} onNudge={nudge} />
         </div>
-        {status ? (
-          <div className="hidden min-w-0 flex-1 justify-center @[600px]:flex">{status}</div>
-        ) : (
-          // 잠겨 있으면(유리창 안내가 떠 있을 때 등) 조작 안내는 감춘다. 자리는 그대로 둬서 버튼이 움직이지 않게
-          <p className={`hidden text-center text-[15px] leading-snug text-cream @[600px]:block ${busy ? "invisible" : ""}`}>
-            ← → 로 위치를 맞추고
-            <br />
-            스페이스로 내리세요
-          </p>
-        )}
+        <div className="flex min-w-0 flex-1 flex-col items-center gap-2">
+          {counter}
+          {status ? (
+            <div className="hidden min-w-0 justify-center @[600px]:flex">{status}</div>
+          ) : (
+            // 잠겨 있으면(유리창 안내가 떠 있을 때 등) 조작 안내는 감춘다. 자리는 그대로 둬서 버튼이 움직이지 않게
+            <p className={`hidden text-center text-[15px] leading-snug text-cream @[600px]:block ${busy ? "invisible" : ""}`}>
+              ← → 로 위치를 맞추고
+              <br />
+              스페이스로 내리세요
+            </p>
+          )}
+        </div>
         {action ?? (
           <button type="button" onClick={drop} disabled={busy} className="arcade-btn arcade-btn-drop">
             <span className="font-display text-[22px] leading-none sm:text-[26px]">내리기</span>
