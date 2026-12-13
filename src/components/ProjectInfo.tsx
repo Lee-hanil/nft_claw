@@ -1,7 +1,7 @@
 import { readChainConfig } from "@/lib/chain/config";
 
-// 저장소가 공개되면 여기에 주소를 넣으면 "소스 코드" 칸이 나타난다 (비공개 주소는 방문자에게 404)
-const REPO: string | null = null;
+// 공개 저장소. 비공개로 돌리면 null로 바꿔 "소스 코드" 칸을 숨긴다 (비공개 주소는 방문자에게 404)
+const REPO: string | null = "https://github.com/Lee-hanil/nft_claw";
 const config = readChainConfig();
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
