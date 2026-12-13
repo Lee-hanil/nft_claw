@@ -11,7 +11,7 @@ export function ProjectInfo({ onChain }: { onChain: boolean }) {
   const addressUrl = config?.explorer ? `${config.explorer}/address/${config.address}` : null;
   return (
     <section aria-labelledby="info-h" className="mt-24 border-t-4 border-marquee pt-8">
-      <h2 id="info-h" className="font-display text-[clamp(28px,4vw,44px)] leading-none text-cream">
+      <h2 id="info-h" className="text-[clamp(28px,4vw,40px)] font-extrabold leading-tight tracking-[-0.02em] text-cream">
         판정은 컨트랙트가 합니다
       </h2>
       <p className="mt-4 max-w-[60ch] text-[17px] leading-relaxed text-cream">

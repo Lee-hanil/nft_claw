@@ -45,7 +45,7 @@ export function ClaimStatus({ serial, claim, onRetry }: Props) {
       role={failed ? "alert" : "status"}
       className={`m-auto w-full max-w-[440px] p-4 text-ink-dark sm:p-6 ${failed ? "bg-alert" : "bg-cream"}`}
     >
-      <h2 id="claim-h" className="font-display text-[clamp(22px,4.4cqw,34px)] leading-none">
+      <h2 id="claim-h" className="text-[clamp(20px,4cqw,26px)] font-extrabold leading-tight">
         {title}
         {claim.status === "running" && <span className="claim-dots" aria-hidden />}
       </h2>
@@ -186,7 +186,7 @@ export function GlassNotice({ title, body, action, link, alert, autoFocus, detai
       // m-auto: 유리창보다 길어지면(휴대폰에서 자세히를 펼칠 때 등) 위가 잘리지 않고 스크롤된다
       className={`m-auto w-full max-w-[440px] p-4 text-ink-dark sm:p-6 ${alert ? "bg-alert" : "bg-cream"}`}
     >
-      <h2 id={id} className="font-display text-[clamp(22px,4.4cqw,34px)] leading-none">
+      <h2 id={id} className="text-[clamp(20px,4cqw,26px)] font-extrabold leading-tight">
         {title}
       </h2>
       <p className="mt-2 text-[15px] font-bold leading-snug sm:mt-3 sm:text-[16px]">{body}</p>

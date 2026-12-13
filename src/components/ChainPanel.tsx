@@ -35,7 +35,7 @@ export function ChainPanel({ chain, children }: { chain: ChainStatus; children?:
       <div className="chain-panel-cols">
       <div>
       <div className="flex items-baseline justify-between gap-4">
-        <h2 id="chain-h" className="font-display text-[28px] leading-none text-cream">
+        <h2 id="chain-h" className="text-[20px] font-extrabold leading-tight text-cream">
           오늘의 플레이
         </h2>
         <p className="text-[16px] text-cream tabular-nums">

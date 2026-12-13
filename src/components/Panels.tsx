@@ -16,7 +16,7 @@ export function RatesTable({ rates, debug }: { rates: Rates; debug: boolean }) {
   }));
   return (
     <section aria-labelledby="rates-h" className="bg-panel p-5 sm:p-6">
-      <h2 id="rates-h" className="font-display text-[28px] leading-none text-cream">
+      <h2 id="rates-h" className="text-[20px] font-extrabold leading-tight text-cream">
         확률표{debug && <span className="text-alert"> (개발자 모드)</span>}
       </h2>
       <p className="mt-3 text-[16px] leading-relaxed text-cream">
@@ -97,7 +97,7 @@ export function PityMeter({ count, limit, embedded = false }: { count: number; l
       <div className="flex items-baseline justify-between gap-4">
         <Heading
           id="pity-h"
-          className={embedded ? "text-[18px] font-extrabold leading-none text-cream" : "font-display text-[28px] leading-none text-cream"}
+          className={embedded ? "text-[18px] font-extrabold leading-none text-cream" : "text-[20px] font-extrabold leading-tight text-cream"}
         >
           천장
         </Heading>

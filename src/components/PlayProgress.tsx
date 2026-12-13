@@ -81,7 +81,7 @@ export function PlayProgress({ progress, explorer }: { progress: ProgressView; e
   return (
     <section aria-labelledby="progress-h" className="bg-ink-dark px-4 py-4 text-cream sm:px-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="progress-h" className="font-display text-[22px] leading-none text-marquee">
+        <h2 id="progress-h" className="text-[18px] font-extrabold leading-tight text-cream">
           {done ? "이번 판 기록" : "이번 판 진행"}
         </h2>
         {(playLink || vrfLink) && (

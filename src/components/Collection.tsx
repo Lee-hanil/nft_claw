@@ -38,11 +38,11 @@ export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpe
     <section id="collection" aria-labelledby="col-h" className="text-cream">
       <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-8 sm:px-8 sm:pb-24 sm:pt-12">
         <div className="flex flex-wrap items-end justify-between gap-6">
-          <h2 id="col-h" className="font-display text-[clamp(44px,7vw,96px)] leading-[0.95] tracking-[-0.02em] text-marquee">
+          <h2 id="col-h" className="text-[clamp(28px,4vw,40px)] font-extrabold leading-tight tracking-[-0.02em]">
             내 펭귄
           </h2>
           <p className="text-[18px] leading-relaxed">
-            <strong className="font-display text-[28px] text-marquee">{collection.length}</strong>마리 · 총 {totalPulls}판
+            <strong className="font-display text-[40px] leading-none text-marquee">{collection.length}</strong>마리 · 총 {totalPulls}판
             <br />
             일반 {byRarity("common")} · 레어 {byRarity("rare")} · 전설 {byRarity("legendary")}
           </p>
@@ -78,7 +78,7 @@ export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpe
         {/* 특성 도감: 미발견은 검은 실루엣, 발견하면 조명이 켜진 칸에 실제 파츠 */}
         <div className="mt-24">
           <div className="flex flex-wrap items-baseline justify-between gap-4">
-            <h3 className="font-display text-[clamp(32px,4vw,48px)] leading-none text-marquee">특성 도감</h3>
+            <h3 className="text-[clamp(28px,4vw,40px)] font-extrabold leading-tight tracking-[-0.02em]">특성 도감</h3>
             <p className="text-[18px] font-bold tabular-nums">
               {totalFound} / {totalVariants} 발견
             </p>

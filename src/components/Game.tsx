@@ -219,7 +219,7 @@ export function Game() {
       <div className="grid min-h-dvh place-items-center px-4 text-center">
         {loadError ? (
           <div role="alert">
-            <p className="font-display text-[40px] leading-none text-marquee">불러오지 못했어요</p>
+            <p className="text-[28px] font-extrabold leading-tight text-cream">불러오지 못했어요</p>
             <button type="button" onClick={load} className="arcade-btn arcade-btn-wide mt-6">
               다시 시도
             </button>
@@ -338,7 +338,7 @@ export function Game() {
           {!chain && <PityMeter count={view.pityCount} limit={rates.pityLimit} />}
           <RatesTable rates={rates} debug={debug} />
           <section aria-labelledby="last-h" className="bg-panel p-5 sm:p-6">
-            <h2 id="last-h" className="font-display text-[28px] leading-none text-cream">
+            <h2 id="last-h" className="text-[20px] font-extrabold leading-tight text-cream">
               최근 획득
             </h2>
             {last ? (
@@ -381,7 +381,7 @@ export function Game() {
           </section>
           {debug && service.dev && (
             <section aria-labelledby="dev-h" className="bg-alert p-5 text-ink-dark sm:p-6">
-              <h2 id="dev-h" className="font-display text-[24px] leading-none">
+              <h2 id="dev-h" className="text-[20px] font-extrabold leading-tight">
                 개발자 모드
               </h2>
               <p className="mt-2 text-[15px]">?debug=1 이 켜져 있어 확률이 올라가 있고, 응답이 0.7초 늦게 옵니다.</p>
