@@ -3,6 +3,7 @@ import { TRAIT_PARTS, TRAIT_RARITY_LABEL } from "@/lib/dna/traits";
 import type { OwnedPenguin, Rarity } from "@/lib/gacha/types";
 import { NftCardThumb, TRAIT_RARITY_BG } from "./NftCard";
 import { TraitPreview } from "./PenguinArt";
+import { ProjectInfo } from "./ProjectInfo";
 
 const SHOW_MAX = 120;
 
@@ -81,18 +82,26 @@ export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpe
               {totalFound} / {totalVariants} 발견
             </p>
           </div>
-          <div className="mt-8 grid gap-x-10 gap-y-12 lg:grid-cols-2">
+          {/* 부위마다 접어 둔다: 다 펼치면 빈 도감만 휴대폰 화면 몇 장을 차지한다 */}
+          <div className="mt-8 grid items-start gap-x-10 gap-y-3 lg:grid-cols-2">
             {TRAIT_PARTS.map((part) => {
               const got = found.get(part.key)!;
               return (
-                <div key={part.key} className="bg-panel p-4 sm:p-5">
-                  <h4 className="flex items-baseline justify-between text-[20px] font-extrabold">
-                    {part.label}
+                <details key={part.key} className="group bg-panel">
+                  <summary className="flex min-h-14 cursor-pointer list-none items-center gap-4 px-4 py-3 sm:px-5 [&::-webkit-details-marker]:hidden">
+                    <h4 className="text-[20px] font-extrabold">{part.label}</h4>
+                    <span className="h-2 flex-1 bg-[#2E2A35]" aria-hidden>
+                      <span className="block h-full bg-marquee" style={{ width: `${(got.size / part.variants.length) * 100}%` }} />
+                    </span>
                     <span className="text-[15px] tabular-nums text-cream/80">
                       {got.size}/{part.variants.length}
                     </span>
-                  </h4>
-                  <ul className="mt-4 grid grid-cols-4 gap-2 sm:grid-cols-5">
+                    <span className="w-5 text-center text-[26px] font-extrabold leading-none text-marquee" aria-hidden>
+                      <span className="group-open:hidden">+</span>
+                      <span className="hidden group-open:inline">−</span>
+                    </span>
+                  </summary>
+                  <ul className="grid grid-cols-4 gap-2 px-4 pb-4 sm:grid-cols-5 sm:px-5 sm:pb-5">
                     {part.variants.map((v) => {
                       const has = got.has(v.id);
                       return (
@@ -110,11 +119,13 @@ export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpe
                       );
                     })}
                   </ul>
-                </div>
+                </details>
               );
             })}
           </div>
         </div>
+
+        <ProjectInfo onChain={!!onChain} />
 
         <div className="mt-24 flex flex-wrap items-end justify-between gap-6">
           <p className="font-display text-[clamp(56px,12vw,180px)] leading-[0.85] tracking-[-0.03em] text-cabinet">NFT 인형뽑기</p>

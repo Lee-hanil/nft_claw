@@ -7,8 +7,9 @@
  * - timeout:  play()는 체인에 들어갔지만 VRF 응답을 기다리다 시간 초과. 결과는 곧 체인에 기록되므로
  *             다시 뽑는 게 아니라 requestId로 결과를 다시 확인해야 한다 (GachaService.resumePull)
  * - limit:    오늘 플레이 한도를 다 썼다 (UTC 0시 = 한국시간 오전 9시 초기화)
+ * - funds:    가스비로 낼 테스트 ETH가 부족하다. 트랜잭션이 안 나갔으므로 아무 일도 없었다
  */
-export type GachaErrorCode = "rejected" | "network" | "timeout" | "limit" | "unknown";
+export type GachaErrorCode = "rejected" | "network" | "timeout" | "limit" | "funds" | "unknown";
 
 export class GachaError extends Error {
   readonly code: GachaErrorCode;

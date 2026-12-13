@@ -382,9 +382,9 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, o
       if (e.key === "ArrowLeft") held.current.left = true;
       else if (e.key === "ArrowRight") held.current.right = true;
       else if (e.code === "Space") {
-        // 기계 밖 버튼(초기화 등)에 포커스가 있으면 그 버튼의 기본 동작을 따른다
+        // 기계 밖 버튼·링크(초기화, Etherscan 등)에 포커스가 있으면 그쪽 기본 동작을 따른다
         const t = e.target as HTMLElement;
-        if (t?.tagName === "BUTTON" && !t.closest("[data-claw-controls]")) return;
+        if (t?.closest?.("button, a[href], select, summary") && !t.closest("[data-claw-controls]")) return;
         e.preventDefault();
         if (!e.repeat) drop();
       } else return;
@@ -544,7 +544,8 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, o
         {status ? (
           <div className="hidden min-w-0 flex-1 justify-center @[600px]:flex">{status}</div>
         ) : (
-          <p className="hidden text-center text-[15px] leading-snug text-cream @[600px]:block">
+          // 잠겨 있으면(유리창 안내가 떠 있을 때 등) 조작 안내는 감춘다. 자리는 그대로 둬서 버튼이 움직이지 않게
+          <p className={`hidden text-center text-[15px] leading-snug text-cream @[600px]:block ${busy ? "invisible" : ""}`}>
             ← → 로 위치를 맞추고
             <br />
             스페이스로 내리세요
