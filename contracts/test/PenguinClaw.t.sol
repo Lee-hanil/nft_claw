@@ -10,6 +10,13 @@ import {PenguinTraits} from "../src/generated/PenguinTraits.sol";
 import {BaseTest} from "./Base.t.sol";
 
 contract PenguinClawTest is BaseTest {
+    // ── 컬렉션 이름 (배포 후 바꿀 수 없으므로 테스트로 고정) ──────────
+
+    function test_nameAndSymbol() public view {
+        assertEq(claw.name(), "Pengrab");
+        assertEq(claw.symbol(), "PGRAB");
+    }
+
     // ── 플레이 · 판정 ─────────────────────────────────────────
 
     function test_play_requestsAndMarksInFlight() public {

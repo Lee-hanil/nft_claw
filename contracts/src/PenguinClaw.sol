@@ -15,7 +15,7 @@ import {VRFConsumerCoordinatorOnly} from "./VRFConsumerCoordinatorOnly.sol";
 import {PenguinTraits} from "./generated/PenguinTraits.sol";
 import {IERC5192} from "./interfaces/IERC5192.sol";
 
-/// @title NFT 인형뽑기 펭귄
+/// @title Pengrab: 조작할 수 없는 펭귄 뽑기
 /// @notice 무료 뽑기. play()로 VRF 난수를 요청하고, 판정(집게·등급·DNA·천장)과 민팅은 VRF 콜백 안에서 한 번에 한다.
 ///         토큰은 전송할 수 없다 (ERC-5192 소울바운드). 소각은 주인만 할 수 있다.
 /// @dev 결과를 보고 되돌리는 공격에 대한 설계는 README "온체인 구조" 참고.
@@ -110,7 +110,7 @@ contract PenguinClaw is ERC721, ERC721Burnable, VRFConsumerCoordinatorOnly, IERC
         bool nativePayment_,
         uint16 dailyLimit_,
         uint32 globalDailyLimit_
-    ) ERC721(unicode"NFT 인형뽑기 펭귄", "CLAWPENG") VRFConsumerCoordinatorOnly(vrfCoordinator) {
+    ) ERC721("Pengrab", "PGRAB") VRFConsumerCoordinatorOnly(vrfCoordinator) {
         if (callbackGasLimit_ < MIN_CALLBACK_GAS) revert CallbackGasTooLow(MIN_CALLBACK_GAS);
         keyHash = keyHash_;
         subscriptionId = subscriptionId_;
