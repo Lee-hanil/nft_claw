@@ -222,7 +222,7 @@ export function Game() {
             </button>
           </div>
         ) : (
-          <p className="font-display text-[40px] text-marquee">NFT 인형뽑기</p>
+          <p className="font-display text-[40px] text-marquee">Pengrab</p>
         )}
       </div>
     );
@@ -276,10 +276,8 @@ export function Game() {
                 <span key={i} style={{ left: `${(i / (BULBS - 1)) * 100}%`, animationDelay: `${(i % 3) * 0.25}s` }} />
               ))}
             </div>
-            <h1 className="font-display text-[clamp(36px,11cqw,84px)] leading-[0.9] tracking-[-0.02em] text-cabinet">NFT 인형뽑기</h1>
-            <p className="mt-4 text-[17px] font-bold leading-snug text-ink-dark sm:text-[19px]">
-              건져 올린 펭귄마다 16자리 DNA로 생김새가 정해집니다
-            </p>
+            <h1 className="font-display text-[clamp(36px,11cqw,84px)] leading-[0.9] tracking-[-0.02em] text-cabinet">Pengrab</h1>
+            <p className="mt-4 text-[17px] font-bold leading-snug text-ink-dark sm:text-[19px]">조작할 수 없는 펭귄 뽑기</p>
             {/* 체인 모드에서만: 연습 모드는 브라우저가 흉내 내는 것이라 VRF 판정이 아니다 */}
             {onChain && chain && (
               <p className="mt-1.5 text-[14px] font-bold leading-snug text-cabinet-deep sm:text-[15px]">

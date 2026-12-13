@@ -153,7 +153,7 @@ export function NftCardBack({ practice }: { practice?: boolean }) {
     <div className={`card-back flex h-full w-full flex-col items-center justify-center gap-2 p-3 text-marquee ${practice ? "bg-ink-dark" : "bg-cabinet"}`}>
       <div className="flex h-full w-full flex-col items-center justify-center bg-cabinet-deep">
         <p className="font-display text-[44px] leading-none">{practice ? "연습" : "NFT"}</p>
-        <p className="font-display text-[28px] leading-none text-cream">인형뽑기</p>
+        <p className="font-display text-[28px] leading-none text-cream">Pengrab</p>
       </div>
     </div>
   );
