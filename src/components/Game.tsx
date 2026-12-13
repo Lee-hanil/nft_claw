@@ -11,12 +11,13 @@ import { type GachaError, toGachaError } from "@/lib/gacha/errors";
 import { nextPending, visibleState } from "@/lib/gacha/reveal";
 import { createLocalGachaService, type GachaService, type PullResult } from "@/lib/gacha/service";
 import type { GachaState, OwnedPenguin, PullOutcome, PullProgress } from "@/lib/gacha/types";
-import { ChainGate, ChainPanel, gateKind } from "./ChainPanel";
+import { ChainGate, ChainPanel, GateAction, gateKind } from "./ChainPanel";
 import { ClaimStatus, type ClaimView, InfoNotice, PullErrorNotice } from "./ClaimStatus";
 import { ClawMachine } from "./ClawMachine";
 import { Collection } from "./Collection";
 import { NftCardThumb } from "./NftCard";
 import { TraitPreview } from "./PenguinArt";
+import { WalletChip } from "./WalletChip";
 import { PityMeter, RatesTable } from "./Panels";
 import { PracticeBanner } from "./PracticeBanner";
 import { mergeProgress, PlayProgress, PlayProgressCompact, type ProgressView } from "./PlayProgress";
@@ -269,7 +270,13 @@ export function Game() {
       {!onChain && <PracticeBanner debug={debug} chainAvailable={chainAvailable} />}
       {/* 카드 창이 열려 있으면 뒤 화면은 키보드·클릭 대상에서 제외 (포커스가 모달 밖으로 새지 않게) */}
       <div id="stage" inert={overlayOpen}>
-      <main className="game-layout mx-auto max-w-[1360px] px-4 pb-20 pt-6 sm:px-8 lg:pt-8">
+      {/* 지갑 칩: 페이지 오른쪽 위 한 곳에서 주소·네트워크를 본다 (체인 모드) */}
+      {chain && (
+        <div className="mx-auto flex max-w-[1360px] justify-end px-4 pt-3 sm:px-8">
+          <WalletChip chain={chain} busy={walletBusy} onConnect={connectWallet} onSwitch={switchNetwork} />
+        </div>
+      )}
+      <main className={`game-layout mx-auto max-w-[1360px] px-4 pb-20 sm:px-8 ${chain ? "pt-3" : "pt-6 lg:pt-8"}`}>
         {/* 기계 본체 */}
         <div className="cabinet @container bg-cabinet p-3 sm:p-5">
           <header className="marquee relative bg-marquee px-5 py-6 text-center sm:py-7">
@@ -296,6 +303,11 @@ export function Game() {
               onDelivered={onDelivered}
               onFinish={onFinish}
               status={(onChain || debug) && playing && progress ? <PlayProgressCompact progress={progress} /> : null}
+              action={
+                chain && (gate === "connect" || gate === "network") && !overlayOpen && !pending ? (
+                  <GateAction kind={gate} chain={chain} busy={walletBusy} onConnect={connectWallet} onSwitch={switchNetwork} />
+                ) : null
+              }
               // 유리창 위 안내는 하나만: 확정 > 요청 실패·지연 > 늦게 온 결과 > 잠긴 이유
               overlay={
                 unclaimed !== null ? (
@@ -305,7 +317,7 @@ export function Game() {
                 ) : info ? (
                   <InfoNotice text={info} onDismiss={() => setInfo("")} />
                 ) : gate && chain ? (
-                  <ChainGate kind={gate} chain={chain} busy={walletBusy} onConnect={connectWallet} onSwitch={switchNetwork} />
+                  <ChainGate kind={gate} chain={chain} />
                 ) : null
               }
             />
@@ -318,12 +330,7 @@ export function Game() {
           {/* 넓은 화면: 기계 아래는 첫 화면 밖이므로 진행 기록(트랜잭션 링크)을 사이드바 맨 위에 */}
           {wide && progressPanel}
           {chain && (
-            <ChainPanel
-              chain={chain}
-              busy={walletBusy}
-              onConnect={connectWallet}
-              onSwitch={switchNetwork}
-            >
+            <ChainPanel chain={chain}>
               {/* 천장은 오늘의 플레이 카드 안에 (따로 두면 카드 높이가 들쭉날쭉) */}
               <PityMeter count={view.pityCount} limit={rates.pityLimit} embedded />
             </ChainPanel>

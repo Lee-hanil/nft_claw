@@ -124,9 +124,11 @@ interface Props {
   overlay?: ReactNode;
   /** 조작판 가운데(넓은 화면)에 조작 안내 대신 보여줄 내용 (진행 단계) */
   status?: ReactNode;
+  /** 내리기 버튼 자리에 대신 둘 버튼 (지갑 연결·네트워크 전환) */
+  action?: ReactNode;
 }
 
-export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, overlay, status }: Props) {
+export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, overlay, status, action }: Props) {
   // 게임 루프는 가변 객체(g)를 직접 움직이고, 화면은 매 프레임 찍은 스냅샷(view)으로 그린다
   const [initial] = useState(createGame);
   const g = useRef<Game>(initial);
@@ -551,10 +553,12 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, o
             스페이스로 내리세요
           </p>
         )}
-        <button type="button" onClick={drop} disabled={busy} className="arcade-btn arcade-btn-drop">
-          <span className="font-display text-[22px] leading-none sm:text-[26px]">내리기</span>
-          <span className="hidden text-[12px] font-bold leading-none opacity-80 @[480px]:block">SPACE</span>
-        </button>
+        {action ?? (
+          <button type="button" onClick={drop} disabled={busy} className="arcade-btn arcade-btn-drop">
+            <span className="font-display text-[22px] leading-none sm:text-[26px]">내리기</span>
+            <span className="hidden text-[12px] font-bold leading-none opacity-80 @[480px]:block">SPACE</span>
+          </button>
+        )}
       </div>
     </div>
   );
