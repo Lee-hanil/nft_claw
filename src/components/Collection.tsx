@@ -127,9 +127,8 @@ export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpe
 
         <ProjectInfo onChain={!!onChain} />
 
-        <div className="mt-24 flex flex-wrap items-end justify-between gap-6">
-          <p className="font-display text-[clamp(56px,12vw,180px)] leading-[0.85] tracking-[-0.03em] text-cabinet">NFT 인형뽑기</p>
-          {onReset && (
+        {onReset && (
+          <div className="mt-16">
             <button
               type="button"
               onClick={() => confirm("모든 펭귄과 천장 기록을 지울까요?") && onReset()}
@@ -137,8 +136,8 @@ export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpe
             >
               기록 초기화
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </section>
   );
