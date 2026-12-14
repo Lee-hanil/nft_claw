@@ -68,7 +68,7 @@ export function ChainPanel({ chain, children }: { chain: ChainStatus; children?:
       <p className={`mt-3 font-display text-[34px] leading-none ${left === 0 ? "text-alert" : "text-marquee"}`}>
         {left === 0 ? "오늘은 끝" : `${left}판 남음`}
       </p>
-      <Meter value={used} max={limit} label="오늘 사용한 판" zeroText="아직 0판" />
+      <Meter value={used} max={limit} label="오늘 사용한 판" />
       <p className="mt-4 text-[15px] leading-relaxed text-cream/80">
         하루 {limit}판, {DAILY_RESET_LABEL}
       </p>

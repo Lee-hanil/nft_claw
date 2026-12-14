@@ -48,37 +48,51 @@ export function RatesTable({ rates, debug }: { rates: Rates; debug: boolean }) {
 }
 
 /**
- * 진행 바: 0%에서도 트랙이 보이게 테두리를 두르고(배경 대비 3:1 이상), 4등분 눈금과 0일 때 문구를 둔다.
+ * 진행 바: 0%에서도 트랙이 보이게 테두리를 두른다(배경 대비 3:1 이상). 수치는 위 줄("0 / 50")이 말하므로 바 안에 글자를 넣지 않는다.
  */
 export function Meter({
   value,
   max,
   label,
   fillClass = "bg-marquee",
-  zeroText,
+  step,
 }: {
   value: number;
   max: number;
   label: string;
   fillClass?: string;
-  zeroText: string;
+  /** 눈금 간격(판). 없으면 눈금 없이 막대만. 한도가 바뀌어도 맞도록 max로 위치를 계산한다 */
+  step?: number;
 }) {
   const ratio = max ? Math.min(1, value / max) : 1;
+  const marks = step && max > step ? Array.from({ length: Math.ceil(max / step) - 1 }, (_, i) => (i + 1) * step) : [];
   return (
-    <div
-      className="meter-track relative mt-4 h-5 w-full"
-      role="progressbar"
-      aria-label={label}
-      aria-valuemin={0}
-      aria-valuemax={max}
-      aria-valuenow={value}
-    >
-      <div className={`h-full ${fillClass}`} style={{ width: `${ratio * 100}%`, transition: "width .4s" }} />
-      <span className="meter-ticks" aria-hidden />
-      {value === 0 && (
-        <span className="absolute inset-y-0 left-2.5 flex items-center text-[12px] font-bold leading-none text-cream/80" aria-hidden>
-          {zeroText}
-        </span>
+    <div className={marks.length ? "mt-4 pb-5" : "mt-4"}>
+      <div
+        className="meter-track relative h-5 w-full"
+        role="progressbar"
+        aria-label={label}
+        aria-valuemin={0}
+        aria-valuemax={max}
+        aria-valuenow={value}
+      >
+        <div className={`h-full ${fillClass}`} style={{ width: `${ratio * 100}%`, transition: "width .4s" }} />
+        {marks.map((m) => (
+          <span key={m} className="meter-tick" style={{ left: `${(m / max) * 100}%` }} aria-hidden />
+        ))}
+      </div>
+      {marks.length > 0 && (
+        <div className="relative" aria-hidden>
+          {marks.map((m) => (
+            <span
+              key={m}
+              className="absolute top-1 -translate-x-1/2 text-[12px] leading-none tabular-nums text-cream/75"
+              style={{ left: `${(m / max) * 100}%` }}
+            >
+              {m}
+            </span>
+          ))}
+        </div>
       )}
     </div>
   );
@@ -113,7 +127,7 @@ export function PityMeter({ count, limit, embedded = false }: { count: number; l
         max={limit}
         label="천장 진행도"
         fillClass={hot ? "bg-grade-rare pity-hot" : "bg-marquee"}
-        zeroText="아직 0판"
+        step={50}
       />
       <p className="mt-4 text-[15px] leading-relaxed text-cream/80">
         {limit}판 연속으로 레어 이상이 안 나오면 {limit}번째 판은 집게가 무조건 성공하고 레어 이상이 나옵니다.
