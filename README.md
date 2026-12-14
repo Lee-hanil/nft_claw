@@ -206,6 +206,7 @@ contracts/
 | `setDailyLimit` / `setGlobalDailyLimit` / `setSubscriptionId` / `setCallbackGasLimit` / `setImageBaseURI` | 운영자 | 설정 (판정 규칙은 못 바꿈) |
 | `clearStuckPlay(player)` | 운영자 | 1시간 넘게 콜백이 안 온 판을 무효 처리 |
 | `setCoordinator(addr)` | **코디네이터만** (운영자 불가) | 코디네이터 이전. Chainlink `VRFCoordinatorV2_5.migrate()`가 구독의 컨슈머마다 직접 부른다. 운영자가 부르면 `OnlyCoordinatorCanMigrate` |
+| `transferOwnership(addr)` → `acceptOwnership()` | 운영자 → 새 운영자 | 운영자 이전 (2단계). **운영 지갑은 플레이 지갑과 분리**: 컨트랙트 주인과 VRF 구독 주인을 브라우저에서 쓰지 않는 운영 전용 지갑으로 둔다. 절차는 [docs/ops.md](docs/ops.md) |
 
 운영자 권한은 Chainlink `ConfirmedOwner`(2단계 소유권 이전)를 씁니다.
 
