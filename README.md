@@ -19,8 +19,10 @@
 | 사이트 | https://penguin-claw.vercel.app |
 | 네트워크 | Sepolia 테스트넷 |
 | 컨트랙트 | [`0xEBaf17BF92f678129ad1DDE2e9FfeDf50e6047eA`](https://sepolia.etherscan.io/address/0xEBaf17BF92f678129ad1DDE2e9FfeDf50e6047eA#code) (Pengrab / PGRAB, 배포 블록 12334188) |
+| 소스 검증 | [Etherscan](https://sepolia.etherscan.io/address/0xEBaf17BF92f678129ad1DDE2e9FfeDf50e6047eA#code) · [Sourcify](https://repo.sourcify.dev/11155111/0xEBaf17BF92f678129ad1DDE2e9FfeDf50e6047eA) (exact match) |
+| 옛 컨트랙트 | `0x06612C1F85BE1c2DABE65722f89eeFEAb69a6469` (이름 "NFT 인형뽑기 펭귄", 심볼 CLAWPENG). **사용 중지** (2026-12-14): 전체 한도 0, VRF 구독에서 뺌. 재배포 이유는 이름 변경(Pengrab / PGRAB)이고, 판정 코드는 같습니다 |
 
-> 옛 컨트랙트 `0x06612C1F85BE1c2DABE65722f89eeFEAb69a6469`(이름 "NFT 인형뽑기 펭귄", 심볼 CLAWPENG)는 새 판을 막고(전체 한도 0) VRF 구독에서 뺐습니다. 거기서 뽑은 펭귄은 Etherscan에만 남습니다. 남은 할 일은 [TODO.md](TODO.md)
+> 옛 컨트랙트에서 뽑은 펭귄은 Etherscan에만 남고 사이트에는 나오지 않습니다. 운영 절차와 첫 판 검증은 [docs/ops.md](docs/ops.md), 남은 할 일은 [TODO.md](TODO.md)
 
 체인 범위: **Sepolia 테스트넷, 무료 뽑기(주소당 하루 50판, 모두 합쳐 하루 100판, 매일 오전 9시(한국시간) 초기화), 거래 기능 없음** → [온체인 구조](#온체인-구조-sepolia--chainlink-vrf-v25)
 
@@ -128,6 +130,8 @@ src/components/
 
 > 컨트랙트: `contracts/` (Foundry). 배포 주소는 [배포](#배포)
 
+**보안 설계 요약.** 이 프로젝트의 약속은 "운영자도 결과를 고를 수 없다"입니다. 배포 전 리뷰(2026-12)에서 그 약속이 깨지는 경로를 찾았습니다. Chainlink `VRFConsumerBaseV2Plus`의 `setCoordinator`는 owner도 부를 수 있어서, 운영자가 코디네이터를 자기 주소로 바꾼 뒤 `rawFulfillRandomWords`로 원하는 난수(예: 전설)를 직접 넣을 수 있었습니다. 먼저 공격이 **성공하는** 재현 테스트(`test_ownerSwapsCoordinator_picksResult`)로 확인했고, `setCoordinator`를 코디네이터만 부를 수 있게 한 부모 `VRFConsumerCoordinatorOnly`로 바꾼 뒤 같은 테스트를 막히는 쪽(`test_ownerCannotSwapCoordinator_toPickResult`, `OnlyCoordinatorCanMigrate`)으로 뒤집었습니다 (커밋 `b2b61e2`, 2026-12-04). 이 차단은 첫 배포부터 들어가 있습니다. 2026-12-14 재배포는 이름 변경 때문이고 판정 코드는 같습니다. 다른 공격 경로는 [아래 표](#결과를-보고-되돌리는-공격이-안-통하는-이유)와 `contracts/test/Attacks.t.sol`에 있습니다.
+
 ### 결정 사항
 
 | 항목 | 결정 |
@@ -138,7 +142,7 @@ src/components/
 | 토큰 | **소울바운드 (ERC-5192).** 전송·승인 불가, `locked()`는 항상 true, 민팅 때 `Locked` 이벤트. 주인은 소각 가능 |
 | 하루 한도 | 주소당 하루(UTC) **50판**, 쿨다운 없음. 운영자가 `setDailyLimit`으로 변경, 0이면 새 플레이 중지 |
 | 전체 한도 | 모든 주소를 합쳐 하루(UTC) **100판** (배포 때 `GLOBAL_DAILY_LIMIT`, 없으면 1000). 운영자가 `setGlobalDailyLimit`으로 변경, 0이면 전체 멈춤. 조회는 `globalPlayInfo()` |
-| 콜백 가스 | 측정한 최악의 경우 약 139k → 기본 300k, 하한 200k |
+| 콜백 가스 | 배포값 **800000**. 가장 비싼 경우(새 플레이어의 첫 당첨 민팅)를 `test_callbackGas_worstCase`로 재면 Foundry 기본 규칙에서 138,738, Sepolia 가스 규칙(`--hardfork amsterdam`)에서 **506,418** (2026-12-14). 컨트랙트 하한 `MIN_CALLBACK_GAS`(200k)는 Sepolia 최악값보다 낮으니 운영자가 50만 아래로 낮추면 안 됨 |
 | 메타데이터 | `tokenURI`가 체인에서 JSON을 바로 만든다 (등급, DNA, 부위별 특성 이름). 이미지는 `imageBaseURI` + tokenId |
 | 이미지 | 우선 Next.js `/api/penguin/{tokenId}`가 체인의 DNA·등급을 읽어 카드와 같은 SVG를 돌려준다. 온체인 SVG는 나중에 |
 
@@ -230,10 +234,21 @@ contracts/
 
 `prevrandao`를 쓰지 않는 이유는 `src/lib/dna/generate.ts` 주석에도 남겨 두었습니다.
 
+### Sepolia 실측값
+
+새 컨트랙트(`0xEBaf…47eA`) 첫 판에서 잽니다. 재는 방법과 기록 표는 [docs/ops.md 2절](docs/ops.md#2-실제-플레이-검증-새-컨트랙트-첫-판).
+
+| 항목 | 값 |
+| --- | --- |
+| 콜백 함수 가스 (`rawFulfillRandomWords`, 한도 800000과 비교) | 측정 예정 |
+| 콜백 트랜잭션 gasUsed (코디네이터 증명 검증 포함) | 측정 예정 |
+| 1판 LINK 비용 (`RandomWordsFulfilled.payment`) | 측정 예정 |
+| 요청부터 콜백까지 걸린 시간 | 측정 예정 |
+
 ### VRF로 해결되지 않는 것 (남은 위험)
 
 - **여러 지갑으로 무료 뽑기 반복(시빌).** 공정성 문제는 아니지만, VRF 요청마다 운영자 구독의 LINK가 듭니다. 주소당 하루 50판으로 한 지갑의 양을, 전체 합산 하루 한도(지금 100판)로 하루에 나갈 수 있는 LINK의 상한을 묶었습니다. 지갑을 늘리면 다른 사람이 그날 못 하게 만들 수는 있습니다(하루 단위 서비스 거부). 구독 잔액을 지켜보고 한도를 조정하거나, 필요하면 `setGlobalDailyLimit(0)`으로 멈춥니다.
-- **콜백이 실패하면 그 주소의 판이 멈춥니다** (`inFlightRequest`가 안 풀림). 콜백 가스를 측정해 여유 있게 잡았습니다 (최악 약 139k, 기본 300k). 그래도 멈추면 운영자가 1시간 뒤 `clearStuckPlay`로 그 판을 **무효** 처리합니다. 천장·판 수는 그대로이고, 오늘 한도에서 쓴 1판은 돌려주지 않습니다. 늦게 온 콜백은 무시됩니다. 다시 요청하는 방식은 결과를 고르게 되므로 쓰지 않습니다.
+- **콜백이 실패하면 그 주소의 판이 멈춥니다** (`inFlightRequest`가 안 풀림). 콜백 가스를 측정해 여유 있게 잡았습니다 (Sepolia 규칙 최악 약 50.6만, 배포값 800000). 그래도 멈추면 운영자가 1시간 뒤 `clearStuckPlay`로 그 판을 **무효** 처리합니다. 천장·판 수는 그대로이고, 오늘 한도에서 쓴 1판은 돌려주지 않습니다. 늦게 온 콜백은 무시됩니다. 다시 요청하는 방식은 결과를 고르게 되므로 쓰지 않습니다.
 - **기다림.** Sepolia 블록은 약 12초이고, 확인 블록 수만큼 기다린 뒤 응답이 옵니다. 그래서 30초~1분 정도는 집게가 흔들리며 기다리고, 그보다 늦으면 timeout → [결과 확인]으로 넘어갑니다 (이미 구현됨).
 - **운영자 신뢰.** 운영자는 확률·천장(상수)도, 판정에 들어가는 난수(코디네이터 고정)도 바꿀 수 없습니다. 할 수 있는 일은 서비스를 멈추는 쪽입니다: 하루 한도를 0으로, 구독을 바꾸거나 비워 콜백이 안 오게, 멈춘 판을 1시간 뒤 무효 처리. 무효 처리된 판은 같은 난수로 다시 판정되지 않으므로, VRF 노드가 결과를 보고 콜백을 보내지 않는 경우에만 운영자와 짜고 다시 뽑는 효과가 납니다 (Chainlink 노드를 믿는다는 전제). 이미지(`setImageBaseURI`)는 바꿀 수 있지만 등급·DNA·특성은 `tokenURI`에 온체인으로 남습니다.
 
