@@ -98,12 +98,13 @@ export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpe
             </p>
           </div>
           <p className="mt-3 text-[15px] leading-relaxed text-cream/80">특성 희귀도는 ★1(흔함)부터 ★5(가장 드묾)까지 별 개수로 표시합니다.</p>
-          {/* 부위마다 접어 둔다: 다 펼치면 빈 도감만 휴대폰 화면 몇 장을 차지한다 */}
+          {/* 부위마다 접어 둔다: 다 펼치면 빈 도감만 휴대폰 화면 몇 장을 차지한다.
+              2열에서 펼친 칸은 두 열을 다 쓴다. 한 칸만 커지면 같은 줄 옆 칸 아래가 비기 때문 (그리드는 줄 높이를 같이 씀) */}
           <div className="mt-8 grid items-start gap-x-10 gap-y-3 lg:grid-cols-2">
             {TRAIT_PARTS.map((part) => {
               const got = found.get(part.key)!;
               return (
-                <details key={part.key} className="group bg-panel">
+                <details key={part.key} className="group bg-panel lg:open:col-span-2">
                   <summary className="flex min-h-14 cursor-pointer list-none items-center gap-4 px-4 py-3 sm:px-5 [&::-webkit-details-marker]:hidden">
                     <h4 className="text-[20px] font-extrabold">{part.label}</h4>
                     <span className="meter-track h-2 flex-1" aria-hidden>
@@ -117,7 +118,7 @@ export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpe
                       <span className="hidden group-open:inline">−</span>
                     </span>
                   </summary>
-                  <ul className="grid grid-cols-4 gap-2 px-4 pb-4 sm:grid-cols-5 sm:px-5 sm:pb-5">
+                  <ul className="grid grid-cols-4 gap-2 px-4 pb-4 sm:grid-cols-5 sm:px-5 sm:pb-5 lg:grid-cols-10">
                     {part.variants.map((v) => {
                       const has = got.has(v.id);
                       return (
