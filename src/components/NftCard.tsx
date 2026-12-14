@@ -107,9 +107,10 @@ export function NftCardFront({ owned }: { owned: OwnedPenguin }) {
               <dt className="text-[12px] font-bold leading-tight opacity-75">{part.label}</dt>
               <dd className="flex items-center gap-1 text-[13px] font-bold leading-tight">
                 <span className="truncate">{tr.name}</span>
-                <span className="shrink-0 bg-ink-dark px-1 text-[12px] leading-[17px] tabular-nums text-cream" aria-label={traitStarLabel(tr.rarity)}>
+                <span className="shrink-0 bg-ink-dark px-1 text-[12px] leading-[17px] tabular-nums text-cream" aria-hidden>
                   {traitStarText(tr.rarity)}
                 </span>
+                <span className="sr-only">, {traitStarLabel(tr.rarity)}</span>
               </dd>
             </div>
           );
