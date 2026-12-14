@@ -1,19 +1,36 @@
 @import "tailwindcss";
 
 @theme {
+  /* 화면 색은 모두 여기서만 정한다. 한 색은 한 가지 뜻으로만 쓴다. */
+  /* 바탕 */
   --color-ground: #121016;
   --color-panel: #1D1A22;
+  --color-track: #2E2A35; /* 진행 바 트랙, 미발견 칸 */
+  --color-line: #34303B; /* 표 구분선 */
+  --color-cream: #FFF4DC; /* 본문 글자, 밝은 면 */
+  --color-ink-dark: #17120E; /* 밝은 면 위 글자 */
+  /* 기계 */
   --color-cabinet: #D42A20;
   --color-cabinet-deep: #A81D16;
-  --color-marquee: #FFCC1F;
-  --color-cream: #FFF4DC;
-  --color-ink-dark: #17120E;
   --color-glass: #123139;
   --color-glass-deep: #0B2026;
-  --color-common: #7BD77A;
-  --color-rare: #2FC6F2;
-  --color-legend: #FFC21A;
-  --color-pink: #FF4F9A;
+  --color-glass-floor: #0D2329;
+  --color-rail: #0A1519;
+  --color-cable: #C9D2D6;
+  --color-tile: #F3E6C8; /* 도감에서 찾은 칸 */
+  /* 강조: 간판, 핵심 숫자, 진행, 당첨, NEW */
+  --color-marquee: #FFCC1F;
+  /* 펭귄 등급 (일반·레어·전설) 전용 */
+  --color-grade-common: #7BD77A;
+  --color-grade-rare: #2FC6F2;
+  --color-grade-legend: #FF8A1F;
+  /* 주의: 실패, 연습 모드, 다른 네트워크, 남은 판 0 */
+  --color-alert: #FF4F9A;
+  /* 키보드 포커스 */
+  --color-focus: #FFF4DC;
+  /* 결과 공개 배경 */
+  --color-stage: #0D0B10;
+  --color-stage-rare: #0B1520;
   --font-display: var(--font-bhs), "Black Han Sans", sans-serif;
   --font-sans: var(--font-gothic), "Apple SD Gothic Neo", sans-serif;
 }
@@ -30,8 +47,15 @@ body {
   word-break: keep-all; /* 한글은 어절 단위로 줄바꿈 */
 }
 :focus-visible {
-  outline: 3px solid var(--color-rare);
+  outline: 3px solid var(--color-focus);
   outline-offset: 3px;
+}
+/* 밝은 면(유리창 안내·간판·경고 띠·도감 칸) 안에서는 크림 테두리가 안 보이므로 진한 테두리 */
+.bg-cream :focus-visible,
+.bg-marquee :focus-visible,
+.bg-alert :focus-visible,
+.bg-tile :focus-visible {
+  outline-color: var(--color-ink-dark);
 }
 ::selection {
   background: var(--color-marquee);
@@ -167,7 +191,7 @@ body {
   animation: progress-blink 1s steps(2, jump-none) infinite;
 }
 .progress-todo {
-  background: #3a3440;
+  background: var(--color-track);
 }
 @keyframes progress-blink {
   50% {
@@ -210,8 +234,29 @@ body {
  * 기계 최대 폭: 화면 높이 안에 전광판+유리창+조작판이 다 들어오는 폭 (480~900px).
  * 실제 폭은 그 안에서 화면 너비에 맞춰 줄어든다 (고정 폭 없음, 유리창 비율은 aspect-ratio로 유지).
  */
-.game-layout {
+:root {
   --cab-max: max(480px, min(900px, calc((100dvh - 430px) / 0.72 + 40px)));
+  /* 페이지 폭 = 기계 폭 (넓은 화면은 기계 + 사이 32px + 사이드바 360px). 모든 섹션이 이 폭을 쓴다 */
+  --page-max: var(--cab-max);
+}
+@media (min-width: 1100px) {
+  :root {
+    --page-max: calc(var(--cab-max) + 32px + 360px);
+  }
+}
+/* 바깥 여백은 폭 밖에 둔다 (휴대폰 16px, 그 위 32px) */
+.page {
+  box-sizing: content-box;
+  max-width: var(--page-max);
+  margin-inline: auto;
+  padding-inline: 16px;
+}
+@media (min-width: 640px) {
+  .page {
+    padding-inline: 32px;
+  }
+}
+.game-layout {
   display: grid;
   gap: 24px;
 }
@@ -235,6 +280,28 @@ body {
   .game-side > :last-child:nth-child(odd) {
     grid-column: 1 / -1;
   }
+  /* 오늘의 플레이(+천장)는 한 줄을 다 쓰고 안에서 두 단으로. 그 뒤 패널부터 짝을 맞춘다 */
+  .game-side > .chain-panel {
+    grid-column: 1 / -1;
+  }
+  .game-side:has(> .chain-panel) > :last-child:nth-child(odd) {
+    grid-column: auto;
+  }
+  .game-side:has(> .chain-panel) > :last-child:nth-child(even) {
+    grid-column: 1 / -1;
+  }
+  .chain-panel-cols {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 32px;
+  }
+  .chain-panel-cols > .pity-embedded {
+    margin-top: 0;
+    padding-top: 0;
+    border-top: 0;
+    padding-left: 32px;
+    border-left: 1px solid var(--color-line);
+  }
 }
 /* 기계(최소 약 650px) + 사이드바(360px)가 한 줄에 들어갈 때만 나란히 */
 @media (min-width: 1100px) {
@@ -255,7 +322,7 @@ body {
 .rates td {
   text-align: left;
   padding: 10px 0;
-  border-bottom: 1px solid #34303b;
+  border-bottom: 1px solid var(--color-line);
 }
 .rates thead th {
   font-weight: 700;
@@ -269,18 +336,18 @@ body {
 
 /* ── 기계 안 ───────────────────────── */
 .chute-light {
-  background: #0a1519;
+  background: var(--color-rail);
   transition: background-color 0.2s;
 }
 .chute-common {
-  background: var(--color-common);
+  background: var(--color-grade-common);
 }
 .chute-rare {
-  background: var(--color-rare);
+  background: var(--color-grade-rare);
   animation: blink 0.18s steps(1) infinite;
 }
 .chute-legendary {
-  background: var(--color-legend);
+  background: var(--color-grade-legend);
   animation: blink 0.1s steps(1) infinite;
 }
 @keyframes blink {
@@ -299,14 +366,14 @@ body {
   animation: hum 3.2s ease-in-out infinite;
 }
 .top-light-common {
-  background: var(--color-common);
+  background: var(--color-grade-common);
 }
 .top-light-rare {
-  background: var(--color-rare);
+  background: var(--color-grade-rare);
   animation: blink 0.3s steps(1) infinite;
 }
 .top-light-legendary {
-  background: var(--color-legend);
+  background: var(--color-grade-legend);
   animation: blink 0.34s steps(1) infinite;
 }
 @keyframes hum {
@@ -575,7 +642,7 @@ body {
   top: -8px;
   right: -8px;
   padding: 4px 8px;
-  background: var(--color-pink);
+  background: var(--color-marquee);
   color: var(--color-ink-dark);
   font-family: var(--font-display);
   font-size: 14px;
@@ -623,7 +690,7 @@ body {
   animation: flash 0.6s ease-out forwards;
 }
 .flash-common {
-  background: var(--color-common);
+  background: var(--color-grade-common);
   animation-duration: 0.35s;
 }
 .flash-rare {
@@ -655,7 +722,7 @@ body {
   background: repeating-conic-gradient(rgb(47 198 242 / 0.22) 0 8deg, transparent 8deg 22deg); /* taste-skill-ignore: 경계가 끊기는 단색 방사 줄무늬 (블렌딩 없음) */
 }
 .rays-legend {
-  background: repeating-conic-gradient(#ffc21a 0 6deg, transparent 6deg 11deg, #d42a20 11deg 17deg, transparent 17deg 22deg); /* taste-skill-ignore: 경계가 끊기는 단색 방사 줄무늬 (블렌딩 없음) */
+  background: repeating-conic-gradient(var(--color-grade-legend) 0 6deg, transparent 6deg 11deg, var(--color-cabinet) 11deg 17deg, transparent 17deg 22deg); /* taste-skill-ignore: 경계가 끊기는 단색 방사 줄무늬 (블렌딩 없음) */
   animation-duration: 6s;
 }
 @keyframes spin {
@@ -689,7 +756,7 @@ body {
   left: 0;
   right: 0;
   overflow: hidden;
-  background: var(--color-legend);
+  background: var(--color-grade-legend);
   color: var(--color-ink-dark);
   font-family: var(--font-display);
   font-size: clamp(22px, 3.5vw, 40px);
@@ -700,7 +767,7 @@ body {
 }
 .ticker-rev {
   background: var(--color-cabinet);
-  color: var(--color-legend);
+  color: var(--color-cream);
 }
 .ticker-track {
   display: inline-block;
@@ -767,4 +834,27 @@ body {
   .strobe {
     background: #2a0700;
   }
+}
+
+/* 진행 바: 비어 있어도 트랙이 보이게 (테두리는 패널 대비 3:1 이상) */
+.meter-track {
+  background: var(--color-track);
+  box-shadow: inset 0 0 0 1px rgb(255 244 220 / 0.4);
+}
+/* 4등분 눈금 (채운 부분 위에도 보이게 맨 위에) */
+.meter-ticks {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: repeating-linear-gradient(to right, transparent 0 calc(25% - 1px), rgb(255 244 220 / 0.4) calc(25% - 1px) 25%);
+}
+
+/* 줄 높이는 그대로 두고 누르는 영역만 44px 이상으로 넓힌다 (띠·진행 기록처럼 좁은 줄의 링크) */
+.tap-zone {
+  position: relative;
+}
+.tap-zone::after {
+  content: "";
+  position: absolute;
+  inset: -14px -6px;
 }

@@ -86,7 +86,7 @@ export function PrizeReveal({ owned, replay, onRevealed, onClose, tokenLink }: P
   return (
     <div
       className={`fixed inset-0 z-[60] overflow-y-auto overflow-x-hidden ${
-        fx && r === "legendary" ? "strobe quake-hard" : fx && r === "rare" ? "bg-[#0B1520]/95" : "bg-[#0D0B10]/92"
+        fx && r === "legendary" ? "strobe quake-hard" : fx && r === "rare" ? "bg-stage-rare/95" : "bg-stage/92"
       }`}
       role="dialog"
       aria-modal="true"
@@ -123,10 +123,10 @@ export function PrizeReveal({ owned, replay, onRevealed, onClose, tokenLink }: P
         <h2
           className={`reveal-title relative z-10 mb-5 text-center font-display leading-none ${
             r === "legendary"
-              ? "bg-ink-dark px-6 py-3 text-[clamp(40px,7vw,84px)] text-legend"
+              ? "bg-ink-dark px-6 py-3 text-[clamp(40px,7vw,84px)] text-grade-legend"
               : r === "rare"
-                ? "text-[clamp(36px,5vw,64px)] text-rare"
-                : "text-[clamp(32px,4vw,44px)] text-common"
+                ? "text-[clamp(36px,5vw,64px)] text-grade-rare"
+                : "text-[clamp(32px,4vw,44px)] text-grade-common"
           }`}
         >
           {r === "legendary" ? "전설 등장!" : r === "rare" ? "레어 획득!" : "획득!"}

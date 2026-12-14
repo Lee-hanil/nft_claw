@@ -1,7 +1,8 @@
 import { decodeDna } from "@/lib/dna/decode";
-import { TRAIT_PARTS, TRAIT_RARITY_LABEL } from "@/lib/dna/traits";
+import { TRAIT_PARTS } from "@/lib/dna/traits";
 import type { OwnedPenguin, Rarity } from "@/lib/gacha/types";
-import { NftCardThumb, TRAIT_RARITY_BG } from "./NftCard";
+import { NftCardThumb } from "./NftCard";
+import { traitStarLabel, traitStarText } from "./traitStars";
 import { TraitPreview } from "./PenguinArt";
 import { ProjectInfo } from "./ProjectInfo";
 
@@ -35,22 +36,36 @@ export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpe
 
   return (
     <section id="collection" aria-labelledby="col-h" className="text-cream">
-      <div className="mx-auto max-w-[1360px] px-4 pb-16 pt-8 sm:px-8 sm:pb-24 sm:pt-12">
+      <div className="page pb-16 pt-8 sm:pb-24 sm:pt-12">
         <div className="flex flex-wrap items-end justify-between gap-6">
-          <h2 id="col-h" className="font-display text-[clamp(44px,7vw,96px)] leading-[0.95] tracking-[-0.02em] text-marquee">
+          <h2 id="col-h" className="text-[clamp(28px,4vw,40px)] font-extrabold leading-tight tracking-[-0.02em]">
             내 펭귄
           </h2>
           <p className="text-[18px] leading-relaxed">
-            <strong className="font-display text-[28px] text-marquee">{collection.length}</strong>마리 · 총 {totalPulls}판
+            <strong className="font-display text-[40px] leading-none text-marquee">{collection.length}</strong>마리 · 총 {totalPulls}판
             <br />
             일반 {byRarity("common")} · 레어 {byRarity("rare")} · 전설 {byRarity("legendary")}
           </p>
         </div>
 
         {collection.length === 0 ? (
-          <p className="mt-8 max-w-[52ch] bg-panel p-6 text-[18px] leading-relaxed">
-            아직 뽑은 펭귄이 없습니다. 위 기계에서 집게를 내려 첫 펭귄을 건져 보세요. 뽑은 펭귄은 {onChain ? "지갑에 NFT로 기록됩니다 (전송 불가)" : "이 브라우저에 저장됩니다"}.
-          </p>
+          // 빈 상태도 목록과 같은 폭·같은 칸: 펭귄이 들어올 자리를 실루엣으로 보여 준다
+          <div className="mt-10 bg-panel p-5 sm:p-6">
+            <ul className="grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-8" aria-hidden>
+              {Array.from({ length: 8 }, (_, i) => (
+                <li
+                  key={i}
+                  className={`meter-track aspect-[3/4] items-center justify-center p-3 ${i >= 5 ? "hidden lg:flex" : i >= 3 ? "hidden sm:flex" : "flex"}`}
+                >
+                  <TraitPreview part="body" variantId={TRAIT_PARTS[0].variants[0].id} found={false} className="h-full w-full opacity-70" />
+                </li>
+              ))}
+            </ul>
+            <p className="mt-5 max-w-[60ch] text-[18px] leading-relaxed">
+              아직 뽑은 펭귄이 없습니다. 위 기계에서 집게를 내려 첫 펭귄을 건져 보세요. 뽑은 펭귄은{" "}
+              {onChain ? "지갑에 NFT로 기록됩니다 (전송 불가)" : "이 브라우저에 저장됩니다"}.
+            </p>
+          </div>
         ) : (
           <ul className="mt-10 grid grid-cols-3 gap-3 sm:grid-cols-5 lg:grid-cols-8">
             {collection.slice(0, SHOW_MAX).map((o) => (
@@ -77,11 +92,12 @@ export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpe
         {/* 특성 도감: 미발견은 검은 실루엣, 발견하면 조명이 켜진 칸에 실제 파츠 */}
         <div className="mt-24">
           <div className="flex flex-wrap items-baseline justify-between gap-4">
-            <h3 className="font-display text-[clamp(32px,4vw,48px)] leading-none text-marquee">특성 도감</h3>
+            <h3 className="text-[clamp(28px,4vw,40px)] font-extrabold leading-tight tracking-[-0.02em]">특성 도감</h3>
             <p className="text-[18px] font-bold tabular-nums">
               {totalFound} / {totalVariants} 발견
             </p>
           </div>
+          <p className="mt-3 text-[15px] leading-relaxed text-cream/80">특성 희귀도는 ★1(흔함)부터 ★5(가장 드묾)까지 별 개수로 표시합니다.</p>
           {/* 부위마다 접어 둔다: 다 펼치면 빈 도감만 휴대폰 화면 몇 장을 차지한다 */}
           <div className="mt-8 grid items-start gap-x-10 gap-y-3 lg:grid-cols-2">
             {TRAIT_PARTS.map((part) => {
@@ -90,7 +106,7 @@ export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpe
                 <details key={part.key} className="group bg-panel">
                   <summary className="flex min-h-14 cursor-pointer list-none items-center gap-4 px-4 py-3 sm:px-5 [&::-webkit-details-marker]:hidden">
                     <h4 className="text-[20px] font-extrabold">{part.label}</h4>
-                    <span className="h-2 flex-1 bg-[#2E2A35]" aria-hidden>
+                    <span className="meter-track h-2 flex-1" aria-hidden>
                       <span className="block h-full bg-marquee" style={{ width: `${(got.size / part.variants.length) * 100}%` }} />
                     </span>
                     <span className="text-[15px] tabular-nums text-cream/80">
@@ -105,14 +121,14 @@ export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpe
                     {part.variants.map((v) => {
                       const has = got.has(v.id);
                       return (
-                        <li key={v.id} className="flex flex-col" aria-label={has ? `${v.name}, ${TRAIT_RARITY_LABEL[v.rarity]}` : `미발견, ${TRAIT_RARITY_LABEL[v.rarity]}`}>
-                          <div className={`dex-tile flex aspect-square items-center justify-center overflow-hidden p-1.5 ${has ? "bg-[#F3E6C8]" : "bg-[#2E2A35]"}`}>
+                        <li key={v.id} className="flex flex-col" aria-label={`${has ? v.name : "미발견"}, ${traitStarLabel(v.rarity)}`}>
+                          <div className={`dex-tile flex aspect-square items-center justify-center overflow-hidden p-1.5 ${has ? "bg-tile" : "bg-track"}`}>
                             <TraitPreview part={part.key} variantId={v.id} found={has} className="h-full w-full" />
                           </div>
                           <div className="flex min-h-[40px] flex-col gap-1 pt-1.5">
                             <span className={`truncate text-[13px] font-bold leading-tight ${has ? "" : "text-cream/50"}`}>{has ? v.name : "미발견"}</span>
-                            <span className={`self-start px-1.5 text-[12px] font-bold leading-[17px] text-ink-dark ${TRAIT_RARITY_BG[v.rarity]}`}>
-                              {TRAIT_RARITY_LABEL[v.rarity]}
+                            <span className="self-start bg-cream px-1.5 text-[14px] font-bold leading-[20px] tabular-nums text-ink-dark" aria-hidden>
+                              {traitStarText(v.rarity)}
                             </span>
                           </div>
                         </li>
@@ -127,9 +143,8 @@ export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpe
 
         <ProjectInfo onChain={!!onChain} />
 
-        <div className="mt-24 flex flex-wrap items-end justify-between gap-6">
-          <p className="font-display text-[clamp(56px,12vw,180px)] leading-[0.85] tracking-[-0.03em] text-cabinet">NFT 인형뽑기</p>
-          {onReset && (
+        {onReset && (
+          <div className="mt-16">
             <button
               type="button"
               onClick={() => confirm("모든 펭귄과 천장 기록을 지울까요?") && onReset()}
@@ -137,8 +152,8 @@ export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpe
             >
               기록 초기화
             </button>
-          )}
-        </div>
+          </div>
+        )}
       </div>
     </section>
   );

@@ -4,17 +4,20 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "
 import { readChainConfig, tokenUrl } from "@/lib/chain/config";
 import { injectedWallet } from "@/lib/chain/wallet";
 import { createChainGachaService } from "@/lib/gacha/chainService";
+import { TRAIT_PARTS } from "@/lib/dna/traits";
 import { getRates } from "@/lib/gacha/config";
 import { IS_DEV_BUILD, pickMode } from "@/lib/gacha/mode";
 import { type GachaError, toGachaError } from "@/lib/gacha/errors";
 import { nextPending, visibleState } from "@/lib/gacha/reveal";
 import { createLocalGachaService, type GachaService, type PullResult } from "@/lib/gacha/service";
 import type { GachaState, OwnedPenguin, PullOutcome, PullProgress } from "@/lib/gacha/types";
-import { ChainGate, ChainPanel, gateKind } from "./ChainPanel";
+import { ChainGate, ChainPanel, GateAction, gateKind, PlaysLeft } from "./ChainPanel";
 import { ClaimStatus, type ClaimView, InfoNotice, PullErrorNotice } from "./ClaimStatus";
 import { ClawMachine } from "./ClawMachine";
 import { Collection } from "./Collection";
 import { NftCardThumb } from "./NftCard";
+import { TraitPreview } from "./PenguinArt";
+import { WalletChip } from "./WalletChip";
 import { PityMeter, RatesTable } from "./Panels";
 import { PracticeBanner } from "./PracticeBanner";
 import { mergeProgress, PlayProgress, PlayProgressCompact, type ProgressView } from "./PlayProgress";
@@ -216,13 +219,13 @@ export function Game() {
       <div className="grid min-h-dvh place-items-center px-4 text-center">
         {loadError ? (
           <div role="alert">
-            <p className="font-display text-[40px] leading-none text-marquee">불러오지 못했어요</p>
+            <p className="text-[28px] font-extrabold leading-tight text-cream">불러오지 못했어요</p>
             <button type="button" onClick={load} className="arcade-btn arcade-btn-wide mt-6">
               다시 시도
             </button>
           </div>
         ) : (
-          <p className="font-display text-[40px] text-marquee">NFT 인형뽑기</p>
+          <p className="font-display text-[40px] text-marquee">Pengrab</p>
         )}
       </div>
     );
@@ -267,27 +270,31 @@ export function Game() {
       {!onChain && <PracticeBanner debug={debug} chainAvailable={chainAvailable} />}
       {/* 카드 창이 열려 있으면 뒤 화면은 키보드·클릭 대상에서 제외 (포커스가 모달 밖으로 새지 않게) */}
       <div id="stage" inert={overlayOpen}>
-      <main className="game-layout mx-auto max-w-[1360px] px-4 pb-20 pt-6 sm:px-8 lg:pt-8">
+      {/* 지갑 칩: 페이지 오른쪽 위 한 곳에서 주소·네트워크를 본다 (체인 모드) */}
+      {chain && (
+        <div className="page flex justify-end pt-3">
+          <WalletChip chain={chain} busy={walletBusy} onConnect={connectWallet} onSwitch={switchNetwork} />
+        </div>
+      )}
+      <main className={`game-layout page pb-20 ${chain ? "pt-3" : "pt-6 lg:pt-8"}`}>
         {/* 기계 본체 */}
         <div className="cabinet @container bg-cabinet p-3 sm:p-5">
-          <header className="marquee relative bg-marquee px-5 py-6 text-center sm:py-7">
+          <header className="marquee relative bg-marquee px-5 py-[26px] text-center">
             <div className="bulbs" aria-hidden>
               {Array.from({ length: BULBS }, (_, i) => (
                 <span key={i} style={{ left: `${(i / (BULBS - 1)) * 100}%`, animationDelay: `${(i % 3) * 0.25}s` }} />
               ))}
             </div>
-            <h1 className="font-display text-[clamp(36px,11cqw,84px)] leading-[0.9] tracking-[-0.02em] text-cabinet">NFT 인형뽑기</h1>
-            <p className="mt-4 text-[17px] font-bold leading-snug text-ink-dark sm:text-[19px]">
-              건져 올린 펭귄마다 16자리 DNA로 생김새가 정해집니다
-            </p>
+            <h1 className="font-display text-[clamp(36px,9cqw,64px)] leading-[0.9] tracking-[-0.02em] text-cabinet">Pengrab</h1>
+            <p className="mt-2 text-[16px] font-bold leading-snug text-ink-dark sm:text-[18px]">조작할 수 없는 펭귄 뽑기</p>
             {/* 체인 모드에서만: 연습 모드는 브라우저가 흉내 내는 것이라 VRF 판정이 아니다 */}
             {onChain && chain && (
-              <p className="mt-1.5 text-[14px] font-bold leading-snug text-cabinet-deep sm:text-[15px]">
+              <p className="mt-1 text-[14px] font-bold leading-snug text-cabinet-deep sm:text-[15px]">
                 {chain.networkName === "Foundry" ? "로컬 체인" : `${chain.networkName} 테스트넷`} · Chainlink VRF로 판정
               </p>
             )}
           </header>
-          <div className="mt-3 sm:mt-5">
+          <div className="mt-3 sm:mt-4">
             <ClawMachine
               // 결과를 기다리는 요청이 있으면 새로 뽑지 않는다 (컨트랙트도 주소당 요청 하나)
               locked={overlayOpen || !!pending || pullError?.code === "timeout" || !!gate}
@@ -296,6 +303,12 @@ export function Game() {
               onDelivered={onDelivered}
               onFinish={onFinish}
               status={(onChain || debug) && playing && progress ? <PlayProgressCompact progress={progress} /> : null}
+              counter={chain ? <PlaysLeft chain={chain} /> : null}
+              action={
+                chain && (gate === "connect" || gate === "network") && !overlayOpen && !pending ? (
+                  <GateAction kind={gate} chain={chain} busy={walletBusy} onConnect={connectWallet} onSwitch={switchNetwork} />
+                ) : null
+              }
               // 유리창 위 안내는 하나만: 확정 > 요청 실패·지연 > 늦게 온 결과 > 잠긴 이유
               overlay={
                 unclaimed !== null ? (
@@ -305,7 +318,7 @@ export function Game() {
                 ) : info ? (
                   <InfoNotice text={info} onDismiss={() => setInfo("")} />
                 ) : gate && chain ? (
-                  <ChainGate kind={gate} chain={chain} busy={walletBusy} onConnect={connectWallet} onSwitch={switchNetwork} />
+                  <ChainGate kind={gate} chain={chain} />
                 ) : null
               }
             />
@@ -318,17 +331,15 @@ export function Game() {
           {/* 넓은 화면: 기계 아래는 첫 화면 밖이므로 진행 기록(트랜잭션 링크)을 사이드바 맨 위에 */}
           {wide && progressPanel}
           {chain && (
-            <ChainPanel
-              chain={chain}
-              busy={walletBusy}
-              onConnect={connectWallet}
-              onSwitch={switchNetwork}
-            />
+            <ChainPanel chain={chain}>
+              {/* 천장은 오늘의 플레이 카드 안에 (따로 두면 카드 높이가 들쭉날쭉) */}
+              <PityMeter count={view.pityCount} limit={rates.pityLimit} embedded />
+            </ChainPanel>
           )}
-          <PityMeter count={view.pityCount} limit={rates.pityLimit} />
+          {!chain && <PityMeter count={view.pityCount} limit={rates.pityLimit} />}
           <RatesTable rates={rates} debug={debug} />
           <section aria-labelledby="last-h" className="bg-panel p-5 sm:p-6">
-            <h2 id="last-h" className="font-display text-[28px] leading-none text-cream">
+            <h2 id="last-h" className="text-[20px] font-extrabold leading-tight text-cream">
               최근 획득
             </h2>
             {last ? (
@@ -354,14 +365,24 @@ export function Game() {
                 </span>
               </button>
             ) : (
-              <p className="mt-4 text-[16px] leading-relaxed text-cream">
-                아직 없습니다. 지금까지 {view.totalPulls}판.
-              </p>
+              <>
+                {/* 빈 칸 5개: 건진 펭귄이 여기에 쌓인다는 걸 보여 준다 (도감의 미발견 칸과 같은 실루엣) */}
+                <ul className="mt-4 grid grid-cols-5 gap-2" aria-hidden>
+                  {Array.from({ length: 5 }, (_, i) => (
+                    <li key={i} className="meter-track flex aspect-[3/4] items-center justify-center p-1.5">
+                      <TraitPreview part="body" variantId={TRAIT_PARTS[0].variants[0].id} found={false} className="h-full w-full opacity-70" />
+                    </li>
+                  ))}
+                </ul>
+                <p className="mt-3 text-[16px] leading-relaxed text-cream">
+                  {view.totalPulls === 0 ? "첫 펭귄을 건지면 여기에 나타나요." : `아직 못 건졌어요. 지금까지 ${view.totalPulls}판.`}
+                </p>
+              </>
             )}
           </section>
           {debug && service.dev && (
-            <section aria-labelledby="dev-h" className="bg-pink p-5 text-ink-dark sm:p-6">
-              <h2 id="dev-h" className="font-display text-[24px] leading-none">
+            <section aria-labelledby="dev-h" className="bg-alert p-5 text-ink-dark sm:p-6">
+              <h2 id="dev-h" className="text-[20px] font-extrabold leading-tight">
                 개발자 모드
               </h2>
               <p className="mt-2 text-[15px]">?debug=1 이 켜져 있어 확률이 올라가 있고, 응답이 0.7초 늦게 옵니다.</p>

@@ -47,7 +47,7 @@ const stepState = (i: number, progress: ProgressView) => {
   return i < at || progress.stage === "revealed" ? "done" : i === at || (at < 0 && i === 0) ? "now" : "todo";
 };
 
-const barClass = (state: ReturnType<typeof stepState>) => (state === "miss" ? "progress-bar bg-pink" : `progress-bar progress-${state}`);
+const barClass = (state: ReturnType<typeof stepState>) => (state === "miss" ? "progress-bar bg-alert" : `progress-bar progress-${state}`);
 
 /** 조작판 가운데에 들어가는 짧은 버전 (데스크톱에서 플레이 중 기계를 보면서 단계를 볼 수 있게) */
 export function PlayProgressCompact({ progress }: { progress: ProgressView }) {
@@ -81,18 +81,18 @@ export function PlayProgress({ progress, explorer }: { progress: ProgressView; e
   return (
     <section aria-labelledby="progress-h" className="bg-ink-dark px-4 py-4 text-cream sm:px-5">
       <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-        <h2 id="progress-h" className="font-display text-[22px] leading-none text-marquee">
+        <h2 id="progress-h" className="text-[18px] font-extrabold leading-tight text-cream">
           {done ? "이번 판 기록" : "이번 판 진행"}
         </h2>
         {(playLink || vrfLink) && (
           <p className="flex gap-4 text-[14px] font-bold">
             {playLink && (
-              <a href={playLink} target="_blank" rel="noreferrer" className="progress-link">
+              <a href={playLink} target="_blank" rel="noreferrer" className="progress-link tap-zone">
                 플레이 트랜잭션 ↗
               </a>
             )}
             {vrfLink && (
-              <a href={vrfLink} target="_blank" rel="noreferrer" className="progress-link">
+              <a href={vrfLink} target="_blank" rel="noreferrer" className="progress-link tap-zone">
                 난수 트랜잭션 ↗
               </a>
             )}
@@ -108,7 +108,7 @@ export function PlayProgress({ progress, explorer }: { progress: ProgressView; e
               <span className={`mt-2 block truncate text-[15px] font-extrabold leading-tight ${state === "todo" ? "text-cream/55" : ""}`}>
                 {s.label}
               </span>
-              <span className={`block truncate text-[13px] leading-snug tabular-nums ${state === "todo" ? "text-cream/50" : state === "miss" ? "font-bold text-pink" : "text-cream/75"}`}>
+              <span className={`block truncate text-[13px] leading-snug tabular-nums ${state === "todo" ? "text-cream/50" : state === "miss" ? "font-bold text-alert" : "text-cream/75"}`}>
                 {state === "todo" ? "대기" : detail(s.key, progress)}
               </span>
             </li>

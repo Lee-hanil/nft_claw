@@ -1,7 +1,7 @@
 import { readChainConfig } from "@/lib/chain/config";
 
-// 저장소가 공개되면 여기에 주소를 넣으면 "소스 코드" 칸이 나타난다 (비공개 주소는 방문자에게 404)
-const REPO: string | null = null;
+// 공개 저장소. 비공개로 돌리면 null로 바꿔 "소스 코드" 칸을 숨긴다 (비공개 주소는 방문자에게 404)
+const REPO: string | null = "https://github.com/Lee-hanil/nft_claw";
 const config = readChainConfig();
 
 const short = (a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
@@ -11,7 +11,7 @@ export function ProjectInfo({ onChain }: { onChain: boolean }) {
   const addressUrl = config?.explorer ? `${config.explorer}/address/${config.address}` : null;
   return (
     <section aria-labelledby="info-h" className="mt-24 border-t-4 border-marquee pt-8">
-      <h2 id="info-h" className="font-display text-[clamp(28px,4vw,44px)] leading-none text-cream">
+      <h2 id="info-h" className="text-[clamp(28px,4vw,40px)] font-extrabold leading-tight tracking-[-0.02em] text-cream">
         판정은 컨트랙트가 합니다
       </h2>
       <p className="mt-4 max-w-[60ch] text-[17px] leading-relaxed text-cream">
@@ -28,7 +28,7 @@ export function ProjectInfo({ onChain }: { onChain: boolean }) {
             <dt className="text-[14px] text-cream/75">컨트랙트</dt>
             <dd className="mt-1 font-bold tabular-nums">
               {addressUrl ? (
-                <a href={addressUrl} target="_blank" rel="noreferrer" className="progress-link" title={config.address}>
+                <a href={addressUrl} target="_blank" rel="noreferrer" className="progress-link inline-flex min-h-11 items-center" title={config.address}>
                   {short(config.address)} ↗
                 </a>
               ) : (
@@ -45,7 +45,7 @@ export function ProjectInfo({ onChain }: { onChain: boolean }) {
           <div>
             <dt className="text-[14px] text-cream/75">소스 코드</dt>
             <dd className="mt-1 font-bold">
-              <a href={REPO} target="_blank" rel="noreferrer" className="progress-link">
+              <a href={REPO} target="_blank" rel="noreferrer" className="progress-link inline-flex min-h-11 items-center">
                 GitHub ↗
               </a>
             </dd>

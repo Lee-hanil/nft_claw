@@ -6,6 +6,6 @@ import dynamic from "next/dynamic";
 export const ClientGame = dynamic(() => import("./Game").then((m) => m.Game), {
   ssr: false,
   loading: () => (
-    <p className="grid min-h-dvh place-items-center font-display text-[40px] text-marquee">NFT 인형뽑기</p>
+    <p className="grid min-h-dvh place-items-center font-display text-[40px] text-marquee">Pengrab</p>
   ),
 });

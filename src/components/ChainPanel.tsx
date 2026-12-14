@@ -1,7 +1,9 @@
 "use client";
 
+import type { ReactNode } from "react";
 import type { ChainStatus } from "@/lib/gacha/types";
 import { GlassNotice, SEPOLIA_FAUCET } from "./ClaimStatus";
+import { Meter } from "./Panels";
 
 /** 하루 한도는 UTC 0시에 초기화 = 한국시간 오전 9시 */
 export const DAILY_RESET_LABEL = "매일 오전 9시(한국시간) 초기화";
@@ -12,8 +14,6 @@ export const DAILY_RESET_LABEL = "매일 오전 9시(한국시간) 초기화";
  */
 export const PRACTICE_URL = "/?local=1";
 
-const short =(a: string) => `${a.slice(0, 6)}…${a.slice(-4)}`;
-
 interface Props {
   chain: ChainStatus;
   busy: boolean;
@@ -21,40 +21,54 @@ interface Props {
   onSwitch: () => void;
 }
 
-/** 사이드바: 지갑 + 오늘 남은 판 */
-export function ChainPanel({ chain, busy, onConnect, onSwitch }: Props) {
+/** 오늘 남은 판: 내 하루 한도와 모두 합친 한도 중 작은 쪽 */
+export function playsLeft(chain: ChainStatus) {
+  const globalLeft = Math.max(0, chain.global.limit - chain.global.used);
+  return Math.min(Math.max(0, chain.daily.limit - chain.daily.used), globalLeft);
+}
+
+/** 조작판 가운데 남은 판 수 (첫 화면에서 보이게) */
+export function PlaysLeft({ chain }: { chain: ChainStatus }) {
+  const left = playsLeft(chain);
+  return (
+    // 휴대폰 조작판은 좁아서 숫자 위, 설명 아래로 쌓는다
+    <p className="flex flex-col items-center text-center text-cream" aria-live="polite">
+      {/* 0일 때 분홍은 빨간 조작판 위에서 대비가 2.4:1이라 크림 글자로 */}
+      <span className={`font-display text-[clamp(24px,5cqw,30px)] leading-none tabular-nums ${left === 0 ? "text-cream" : "text-marquee"}`}>
+        {left}
+        <span className="sr-only">판 남음 (오늘)</span>
+      </span>
+      <span className="mt-1 whitespace-nowrap text-[13px] font-bold leading-none" aria-hidden>
+        {left === 0 ? "오늘은 끝" : "오늘 남은 판"}
+      </span>
+    </p>
+  );
+}
+
+/** 사이드바: 오늘 남은 판 + 천장(children). 지갑은 페이지 위 WalletChip */
+export function ChainPanel({ chain, children }: { chain: ChainStatus; children?: ReactNode }) {
   const { used, limit } = chain.daily;
   const global = chain.global;
   const globalLeft = Math.max(0, global.limit - global.used);
-  // 남은 판은 내 한도와 전체 한도 중 작은 쪽
-  const left = Math.min(Math.max(0, limit - used), globalLeft);
+  const left = playsLeft(chain);
   const globalBinds = globalLeft < limit - used;
-  const ratio = limit ? Math.min(1, used / limit) : 1;
-  const addressLink = chain.account && chain.explorer ? `${chain.explorer}/address/${chain.account}` : null;
 
   return (
-    <section aria-labelledby="chain-h" className="bg-panel p-5 sm:p-6">
+    <section aria-labelledby="chain-h" className="chain-panel bg-panel p-5 sm:p-6">
+      <div className="chain-panel-cols">
+      <div>
       <div className="flex items-baseline justify-between gap-4">
-        <h2 id="chain-h" className="font-display text-[28px] leading-none text-cream">
+        <h2 id="chain-h" className="text-[20px] font-extrabold leading-tight text-cream">
           오늘의 플레이
         </h2>
         <p className="text-[16px] text-cream tabular-nums">
           {used} / {limit}
         </p>
       </div>
-      <p className={`mt-3 font-display text-[34px] leading-none ${left === 0 ? "text-pink" : "text-marquee"}`}>
+      <p className={`mt-3 font-display text-[34px] leading-none ${left === 0 ? "text-alert" : "text-marquee"}`}>
         {left === 0 ? "오늘은 끝" : `${left}판 남음`}
       </p>
-      <div
-        className="mt-4 h-4 w-full bg-[#2A2530]"
-        role="progressbar"
-        aria-label="오늘 사용한 판"
-        aria-valuemin={0}
-        aria-valuemax={limit}
-        aria-valuenow={used}
-      >
-        <div className="h-full bg-marquee" style={{ width: `${ratio * 100}%`, transition: "width .4s" }} />
-      </div>
+      <Meter value={used} max={limit} label="오늘 사용한 판" zeroText="아직 0판" />
       <p className="mt-4 text-[15px] leading-relaxed text-cream/80">
         하루 {limit}판, {DAILY_RESET_LABEL}
       </p>
@@ -77,45 +91,11 @@ export function ChainPanel({ chain, busy, onConnect, onSwitch }: Props) {
             ? `오늘 전체 판이 다 찼어요 (모두 합쳐 ${global.limit}판)`
             : `모두 합쳐 오늘 ${global.used} / ${global.limit}판`}
       </p>
-
-      <div className="mt-5 flex flex-wrap items-center justify-between gap-3 bg-[#2A2530] px-4 py-3 text-[15px] text-cream">
-        {!chain.walletAvailable ? (
-          <>
-            <span>브라우저 지갑이 없습니다</span>
-            <a href={PRACTICE_URL} className="progress-link font-bold">
-              연습 모드로 해보기
-            </a>
-          </>
-        ) : !chain.account ? (
-          <>
-            <span>지갑이 연결되지 않았습니다</span>
-            {/* 큰 버튼은 유리창 안내에 하나만. 여기는 같은 동작을 글자 링크로 */}
-            <button type="button" className="progress-link min-h-11 font-bold disabled:opacity-60" onClick={onConnect} disabled={busy}>
-              지갑 연결
-            </button>
-          </>
-        ) : (
-          <>
-            <span className="tabular-nums">
-              {addressLink ? (
-                <a href={addressLink} target="_blank" rel="noreferrer" className="progress-link">
-                  {short(chain.account)}
-                </a>
-              ) : (
-                short(chain.account)
-              )}{" "}
-              ·{" "}
-              {/* networkName은 이 앱이 쓰는 네트워크라, 지갑이 다른 곳에 있으면 그 이름을 붙이지 않는다 */}
-              {chain.wrongNetwork ? <span className="font-bold text-pink">다른 네트워크</span> : chain.networkName}
-            </span>
-            {chain.wrongNetwork && (
-              <button type="button" className="progress-link min-h-11 font-bold disabled:opacity-60" onClick={onSwitch} disabled={busy}>
-                {chain.networkName}로 전환
-              </button>
-            )}
-          </>
-        )}
       </div>
+
+      {children}
+      </div>
+
     </section>
   );
 }
@@ -135,7 +115,7 @@ export function gateKind(chain: ChainStatus | undefined, playing: boolean): Gate
 }
 
 /** 유리창 위 안내: 잠긴 이유와 푸는 방법 */
-export function ChainGate({ kind, chain, busy, onConnect, onSwitch }: { kind: GateKind } & Props) {
+export function ChainGate({ kind, chain }: { kind: GateKind; chain: ChainStatus }) {
   switch (kind) {
     case "no-wallet":
       // 지갑 없는 방문자(휴대폰 대부분)는 설치보다 먼저 해 보는 길을 앞에 둔다
@@ -152,8 +132,7 @@ export function ChainGate({ kind, chain, busy, onConnect, onSwitch }: { kind: Ga
       return (
         <GlassNotice
           title="지갑을 연결하세요"
-          body={`하루 ${chain.daily.limit}판, 가스비만 테스트 ETH로 내요. 뽑은 펭귄은 NFT로 남아요.`}
-          action={{ label: "지갑 연결", onClick: onConnect, disabled: busy }}
+          body={`아래 노란 버튼으로 연결하세요. 하루 ${chain.daily.limit}판, 가스비만 테스트 ETH로 내요.`}
           link={{ label: "연결 없이 연습 모드로", href: PRACTICE_URL }}
         />
       );
@@ -161,8 +140,7 @@ export function ChainGate({ kind, chain, busy, onConnect, onSwitch }: { kind: Ga
       return (
         <GlassNotice
           title={`${chain.networkName}로 바꿔 주세요`}
-          body="지갑이 다른 네트워크에 연결돼 있습니다."
-          action={{ label: `${chain.networkName}로 전환`, onClick: onSwitch, disabled: busy }}
+          body="지갑이 다른 네트워크에 연결돼 있어요. 아래 노란 버튼으로 바꿀 수 있어요."
         />
       );
     case "limit":
@@ -177,4 +155,41 @@ export function ChainGate({ kind, chain, busy, onConnect, onSwitch }: { kind: Ga
         />
       );
   }
+}
+
+/**
+ * 내리기 버튼 자리에 두는 버튼: 지갑 연결 / 네트워크 전환.
+ * 다른 잠금(한도 등)은 내리기 버튼을 그대로 꺼 둔다(null)
+ */
+export function GateAction({ kind, chain, busy, onConnect, onSwitch }: { kind: GateKind | null } & Props) {
+  if (kind !== "connect" && kind !== "network") return null;
+  const connect = kind === "connect";
+  return (
+    <button
+      type="button"
+      onClick={connect ? onConnect : onSwitch}
+      disabled={busy}
+      aria-label={connect ? "지갑 연결" : `${chain.networkName}로 전환`}
+      className="arcade-btn arcade-btn-drop"
+    >
+      <span className="font-display text-[clamp(15px,3.4cqw,20px)] leading-[1.05]">
+        {busy ? (
+          "확인 중"
+        ) : connect ? (
+          <>
+            지갑
+            <br />
+            연결
+          </>
+        ) : (
+          // 네트워크 이름은 둥근 버튼에 넘쳐서 유리창 안내 제목에만 쓴다
+          <>
+            네트워크
+            <br />
+            전환
+          </>
+        )}
+      </span>
+    </button>
+  );
 }

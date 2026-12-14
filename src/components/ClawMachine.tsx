@@ -1,9 +1,23 @@
 "use client";
 
-import { type ReactNode, useCallback, useEffect, useRef, useState } from "react";
+import { type ReactNode, useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { generateDna } from "@/lib/dna/generate";
 import type { PullOutcome, PullProgress, Rarity } from "@/lib/gacha/types";
 import { PenguinArt } from "./PenguinArt";
+
+/** 터치 기기(손가락이 주 입력)면 키보드 안내 대신 버튼 안내 */
+const COARSE = "(pointer: coarse)";
+function useCoarsePointer() {
+  return useSyncExternalStore(
+    (cb) => {
+      const mq = window.matchMedia(COARSE);
+      mq.addEventListener("change", cb);
+      return () => mq.removeEventListener("change", cb);
+    },
+    () => window.matchMedia(COARSE).matches,
+    () => false,
+  );
+}
 
 /* 좌표계: 창(window) 기준 %, x는 가운데, bottom은 아래에서부터 */
 const PLUSH_W = 15; // 창 너비 대비
@@ -124,9 +138,13 @@ interface Props {
   overlay?: ReactNode;
   /** 조작판 가운데(넓은 화면)에 조작 안내 대신 보여줄 내용 (진행 단계) */
   status?: ReactNode;
+  /** 내리기 버튼 자리에 대신 둘 버튼 (지갑 연결·네트워크 전환) */
+  action?: ReactNode;
+  /** 조작판 가운데에 늘 보이는 남은 판 수 (체인 모드) */
+  counter?: ReactNode;
 }
 
-export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, overlay, status }: Props) {
+export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, overlay, status, action, counter }: Props) {
   // 게임 루프는 가변 객체(g)를 직접 움직이고, 화면은 매 프레임 찍은 스냅샷(view)으로 그린다
   const [initial] = useState(createGame);
   const g = useRef<Game>(initial);
@@ -414,6 +432,7 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, o
   const s = view;
   const [backPile] = useState(() => BACK_PILE.map((b) => ({ ...b, dna: generateDna() })));
   const busy = s.busy || locked;
+  const coarse = useCoarsePointer();
   const prong = 8 + s.open * 26;
   const sorted = [...s.plushes].sort((a, b) => b.b - a.b);
 
@@ -431,9 +450,9 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, o
         <div className="light-cone pointer-events-none absolute inset-x-[6%] top-[7%] bottom-0" aria-hidden />
         <div className={`top-light absolute left-[6%] right-[6%] top-[5.6%] h-[1.6%] ${s.chute ? `top-light-${s.chute}` : ""}`} aria-hidden />
         {/* 레일 */}
-        <div className="absolute left-[4%] right-[4%] top-[3.2%] h-[1.4%] bg-[#0A1519]" />
+        <div className="absolute left-[4%] right-[4%] top-[3.2%] h-[1.4%] bg-rail" />
         {/* 바닥 */}
-        <div className="absolute inset-x-0 bottom-0 h-[16%] bg-[#0D2329]" />
+        <div className="absolute inset-x-0 bottom-0 h-[16%] bg-glass-floor" />
         {/* 출구 칸 */}
         <div className="absolute bottom-0 left-0 h-[38%] w-[23%] bg-glass-deep" />
         <div className="absolute bottom-0 h-[38%] w-[2%] bg-cabinet" style={{ left: `${WALL_X - 2}%` }} />
@@ -479,7 +498,7 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, o
 
         {/* 집게 */}
         <div className="absolute top-0 z-40 w-[14%] -translate-x-1/2" style={{ left: `${s.clawX}%`, height: `${s.clawTop + CLAW_H}%` }}>
-          <div className="absolute left-1/2 top-0 w-[4px] -translate-x-1/2 bg-[#C9D2D6]" style={{ height: `${(s.clawTop / (s.clawTop + CLAW_H)) * 100 + 4}%` }} />
+          <div className="absolute left-1/2 top-0 w-[4px] -translate-x-1/2 bg-cable" style={{ height: `${(s.clawTop / (s.clawTop + CLAW_H)) * 100 + 4}%` }} />
           <svg viewBox="0 0 100 100" className="absolute bottom-0 left-0 w-full" style={{ height: `${(CLAW_H / (s.clawTop + CLAW_H)) * 100}%` }} aria-hidden>
             <rect x="30" y="0" width="40" height="26" fill="#E3E8EA" stroke="#2A3236" strokeWidth="3" />
             <rect x="30" y="18" width="40" height="8" fill="#FFCC1F" />
@@ -526,7 +545,7 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, o
           </p>
         )}
         {pityNext && !s.busy && (
-          <p className="absolute right-[3%] top-[10%] z-50 bg-rare px-3 py-1.5 font-display text-[clamp(13px,1.6vw,18px)] text-ink-dark">
+          <p className="absolute right-[3%] top-[10%] z-50 bg-grade-rare px-3 py-1.5 font-display text-[clamp(13px,1.6vw,18px)] text-ink-dark">
             다음 판 레어 확정
           </p>
         )}
@@ -538,23 +557,35 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, o
       {/* 조작판 */}
       <div data-claw-controls className="flex items-center justify-between gap-3 bg-cabinet-deep px-[5%] py-4 @[560px]:py-5">
         <div className="flex gap-3">
-          <DirButton dir="left" disabled={busy} onHold={hold} onNudge={nudge} />
-          <DirButton dir="right" disabled={busy} onHold={hold} onNudge={nudge} />
+          <DirButton dir="left" disabled={busy} onHold={hold} onNudge={nudge} coarse={coarse} />
+          <DirButton dir="right" disabled={busy} onHold={hold} onNudge={nudge} coarse={coarse} />
         </div>
-        {status ? (
-          <div className="hidden min-w-0 flex-1 justify-center @[600px]:flex">{status}</div>
-        ) : (
-          // 잠겨 있으면(유리창 안내가 떠 있을 때 등) 조작 안내는 감춘다. 자리는 그대로 둬서 버튼이 움직이지 않게
-          <p className={`hidden text-center text-[15px] leading-snug text-cream @[600px]:block ${busy ? "invisible" : ""}`}>
-            ← → 로 위치를 맞추고
-            <br />
-            스페이스로 내리세요
-          </p>
+        <div className="flex min-w-0 flex-1 flex-col items-center gap-2">
+          {counter}
+          {status ? (
+            <div className="hidden min-w-0 justify-center @[600px]:flex">{status}</div>
+          ) : coarse ? (
+            // 터치 기기: 키보드가 없으니 버튼 안내. 좁은 조작판에서도 보이게 작은 글자로
+            <p className={`whitespace-nowrap text-center text-[13px] leading-snug text-cream @[600px]:text-[15px] ${busy ? "invisible" : ""}`}>
+              화살표로 맞추고
+              <br />
+              내리기를 눌러요
+            </p>
+          ) : (
+            // 잠겨 있으면(유리창 안내가 떠 있을 때 등) 조작 안내는 감춘다. 자리는 그대로 둬서 버튼이 움직이지 않게
+            <p className={`hidden text-center text-[15px] leading-snug text-cream @[600px]:block ${busy ? "invisible" : ""}`}>
+              ← → 로 위치를 맞추고
+              <br />
+              스페이스로 내리세요
+            </p>
+          )}
+        </div>
+        {action ?? (
+          <button type="button" onClick={drop} disabled={busy} className="arcade-btn arcade-btn-drop">
+            <span className="font-display text-[22px] leading-none sm:text-[26px]">내리기</span>
+            {!coarse && <span className="hidden text-[12px] font-bold leading-none opacity-80 @[480px]:block">SPACE</span>}
+          </button>
         )}
-        <button type="button" onClick={drop} disabled={busy} className="arcade-btn arcade-btn-drop">
-          <span className="font-display text-[22px] leading-none sm:text-[26px]">내리기</span>
-          <span className="hidden text-[12px] font-bold leading-none opacity-80 @[480px]:block">SPACE</span>
-        </button>
       </div>
     </div>
   );
@@ -565,16 +596,17 @@ interface DirProps {
   disabled: boolean;
   onHold: (dir: "left" | "right", on: boolean) => void;
   onNudge: (dx: number) => void;
+  coarse: boolean;
 }
 
 /** 누르고 있는 동안 계속 이동, 키보드 포커스 상태에선 Enter로 한 칸 */
-function DirButton({ dir, disabled, onHold, onNudge }: DirProps) {
+function DirButton({ dir, disabled, onHold, onNudge, coarse }: DirProps) {
   const left = dir === "left";
   const release = () => onHold(dir, false);
   return (
     <button
       type="button"
-      aria-label={left ? "집게 왼쪽으로 (← 키)" : "집게 오른쪽으로 (→ 키)"}
+      aria-label={`집게 ${left ? "왼쪽" : "오른쪽"}으로${coarse ? "" : left ? " (← 키)" : " (→ 키)"}`}
       disabled={disabled}
       className="arcade-btn arcade-btn-dir"
       onPointerDown={(e) => {
