@@ -581,9 +581,9 @@ export function ClawMachine({ locked, pityNext, onGrab, onDelivered, onFinish, o
           )}
         </div>
         {action ?? (
-          <button type="button" onClick={drop} disabled={busy} className="arcade-btn arcade-btn-drop">
+          <button type="button" onClick={drop} disabled={busy} className="arcade-btn arcade-btn-drop" aria-keyshortcuts={coarse ? undefined : "Space"}>
             <span className="font-display text-[22px] leading-none sm:text-[26px]">내리기</span>
-            {!coarse && <span className="hidden text-[12px] font-bold leading-none opacity-80 @[480px]:block">SPACE</span>}
+            {!coarse && <span className="hidden text-[12px] font-bold leading-none opacity-80 @[480px]:block" aria-hidden>SPACE</span>}
           </button>
         )}
       </div>

@@ -122,12 +122,15 @@ export function Collection({ collection, totalPulls, fresh, pop, onPopped, onOpe
                     {part.variants.map((v) => {
                       const has = got.has(v.id);
                       return (
-                        <li key={v.id} className="flex flex-col" aria-label={`${has ? v.name : "미발견"}, ${traitStarLabel(v.rarity)}`}>
+                        <li key={v.id} className="flex flex-col">
                           <div className={`dex-tile flex aspect-square items-center justify-center overflow-hidden p-1.5 ${has ? "bg-tile" : "bg-track"}`}>
                             <TraitPreview part={part.key} variantId={v.id} found={has} className="h-full w-full" />
                           </div>
                           <div className="flex min-h-[40px] flex-col gap-1 pt-1.5">
-                            <span className={`truncate text-[13px] font-bold leading-tight ${has ? "" : "text-cream/50"}`}>{has ? v.name : "미발견"}</span>
+                            <span className={`truncate text-[13px] font-bold leading-tight ${has ? "" : "text-cream/50"}`}>
+                              {has ? v.name : "미발견"}
+                              <span className="sr-only">, {traitStarLabel(v.rarity)}</span>
+                            </span>
                             <span className="self-start bg-cream px-1.5 text-[14px] font-bold leading-[20px] tabular-nums text-ink-dark" aria-hidden>
                               {traitStarText(v.rarity)}
                             </span>
