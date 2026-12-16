@@ -80,7 +80,7 @@ cast logs --address $COORD --from-block 12334188 "SubscriptionOwnerTransferred(u
 
 ## 2. 실제 플레이 검증 (새 컨트랙트 첫 판)
 
-새 컨트랙트 `0xEBaf…47eA`는 2026-12-14 배포 뒤 플레이가 아직 0건입니다. 콜백 가스 한도(800000)가 실제로 충분한지는 실제 판으로만 확인됩니다. 아래 순서대로 한 판을 돌리고 값을 표에 적습니다.
+새 컨트랙트 `0xEBaf…47eA`의 첫 요청(2026-12-14)은 구독 잔액 부족으로 만료됐고, 2026-12-16 두 번째 요청이 처음으로 끝까지 처리됐습니다 (2-4 기록). 설정을 바꾸거나 다시 배포하면 아래 순서대로 한 판을 돌리고 값을 표에 적습니다.
 
 RPC에 따라 `cast logs`의 블록 범위가 제한됩니다 (예: publicnode는 50000블록). 그래서 아래 명령은 플레이한 블록부터 찾습니다.
 
@@ -93,14 +93,33 @@ cast call $CLAW "globalPlayInfo()(uint32,uint32)" --rpc-url $SEPOLIA_RPC_URL
 cast call $CLAW "callbackGasLimit()(uint32)" --rpc-url $SEPOLIA_RPC_URL
 ```
 
-| 확인 | 기대값 | 2026-12-14 실제 |
+| 확인 | 기대값 | 2026-12-16 실제 |
 | --- | --- | --- |
-| 구독 LINK 잔액 (1번째 값, juels) | 1회 비용보다 충분히 큼 | 20000000000000000000 (20 LINK) |
+| 구독 LINK 잔액 (1번째 값, juels) | **최소 잔액 이상** (아래 계산, 지금 약 120 LINK). 150 LINK 이상 권장 | 149999796653361265895 (약 150 LINK) |
 | 구독 주인 (4번째 값) | deployer 또는 옮긴 뒤 ops | 0x7870…55B7 |
 | 컨슈머 (5번째 값) | `[$CLAW]` 하나. 옛 주소 `$OLD`가 없어야 함 | [0xEBaf…47eA] |
-| 대기 중 요청 | false | false |
-| 전체 한도 (오늘 판 수, 한도) | 한도가 0이 아님 | 0, 100 |
+| 대기 중 요청 | false. 단, 지금 구독은 만료된 첫 요청이 남아 **계속 true** | true |
+| 전체 한도 (오늘 판 수, 한도) | 한도가 0이 아님 | 1, 100 |
 | 콜백 가스 한도 | 800000 | 800000 |
+
+**최소 잔액 계산.** 한 판에 실제로 빠지는 LINK는 약 0.0002개지만, Chainlink 노드는 가스 레인 상한으로 계산한 금액이 구독에 있어야 요청을 처리합니다 ([Chainlink 문서](https://docs.chain.link/vrf/v2-5/overview/subscription)의 최소 잔액 공식).
+
+```
+500 gwei × (검증 가스 200,000 + 콜백 가스 한도 800,000) × 1.2(LINK 프리미엄 20%) ÷ LINK 가격(ETH)
+= 0.6 ETH ÷ 0.00501 ≈ 120 LINK
+```
+
+LINK 가격은 코디네이터가 쓰는 피드에서 읽습니다 (2번째 값, 소수 18자리).
+
+```bash
+FEED=$(cast call $COORD "LINK_NATIVE_FEED()(address)" --rpc-url $SEPOLIA_RPC_URL)
+cast call $FEED "latestRoundData()(uint80,int256,uint256,uint256,uint80)" --rpc-url $SEPOLIA_RPC_URL
+```
+
+- LINK 가격이 ETH 대비 떨어지면 필요한 개수가 늘어납니다. 125 LINK는 약 4%, 150 LINK는 약 20% 하락까지 버팁니다.
+- 콜백 가스 한도를 올려도 늘어납니다 (1,000,000이면 약 144 LINK).
+- 가스 레인(keyHash)과 결제 방식(nativePayment)은 `immutable`이라 다시 배포해야 바뀝니다. Ethereum Sepolia에는 500 gwei 레인 하나뿐입니다.
+- 테스트 LINK는 [faucets.chain.link/sepolia](https://faucets.chain.link/sepolia)에서 **Ethereum Sepolia** LINK로 받습니다.
 
 ### 2-2. 한 판 돌리기
 
@@ -158,7 +177,8 @@ cast receipt $FTX gasUsed --rpc-url $SEPOLIA_RPC_URL
 
 | 날짜 | requestId | 결과 | 콜백 트랜잭션 gasUsed | 콜백 함수 가스 | LINK 소모 | 비고 |
 | --- | --- | --- | --- | --- | --- | --- |
-| 측정 예정 | | | | | | 새 컨트랙트 첫 판 |
+| 2026-12-14 | `61388328273617313117504051299215269459352491481318147344761073566264038722433` | 없음 (만료) | - | - | 0 | 잔액 20 LINK로 부족. 24시간 안에 최소 잔액을 못 채움. 만료 뒤 125 LINK로 채워도 콜백이 오지 않아 2026-12-16 `clearStuckPlay`로 무효 처리 |
+| 2026-12-16 | `6450710003643467113585200122745288752514964659507486144582469088553519214764` | 일반 (펭귄 #1) | 596,123 | 미확인 (트레이스 필요) | 0.000203346638734105 | 처음 끝까지 처리된 판. 잔액 125 LINK. 블록 12349197 → 12349202, 60초 |
 
 결과 칸: 실패 / 일반 / 레어 / 전설 (천장이면 "천장" 표시).
 
@@ -168,8 +188,12 @@ cast receipt $FTX gasUsed --rpc-url $SEPOLIA_RPC_URL
    ```bash
    cast send $COORD "addConsumer(uint256,address)" $SUB $CLAW --account <구독 주인> --rpc-url $SEPOLIA_RPC_URL
    ```
-2. **잔액 부족**: play는 성공했는데 콜백이 오지 않고, Subscription Manager(vrf.chain.link)에 요청이 대기(pending)로 남습니다. 구독에 LINK를 충전하면 처리됩니다.
-3. **콜백 가스 부족**: `RandomWordsFulfilled.success = false`. 판정과 민팅이 되돌려져 그 주소의 판이 멈춥니다 (`playerInfo`의 마지막 값 pendingRequest가 0이 아님). 운영자가 한도를 올리고, 요청 1시간 뒤 멈춘 판을 무효 처리합니다. 무효 처리한 판의 천장·판 수는 그대로이고 오늘 쓴 1판은 돌아오지 않습니다.
+2. **잔액 부족**: play는 성공했는데 콜백이 오지 않고, Subscription Manager(vrf.chain.link)에 요청이 대기(pending)로 남습니다. 잔액이 0이 아니어도 **최소 잔액(2-1)보다 적으면** 이렇게 됩니다.
+   - 먼저 `setGlobalDailyLimit(0)`으로 막아 다른 사람의 판까지 멈추지 않게 합니다.
+   - **24시간 안에** 최소 잔액 이상으로 충전하면 기다리던 요청이 처리됩니다 (Chainlink 문서). 그 뒤에는 만료되어 충전해도 처리되지 않으므로 `clearStuckPlay`로 무효 처리합니다.
+   - 다시 열 때는 한도를 1로 두고 한 판을 확인한 뒤 100으로 되돌립니다.
+   - 만료된 요청은 코디네이터에 대기 중으로 남습니다. 그 구독은 해지(`cancelSubscription`)와 컨슈머 제거(`removeConsumer`)가 `PendingRequestExists`로 막힙니다. 플레이와 구독 주인 이전은 됩니다.
+3. **콜백 가스 부족**: `RandomWordsFulfilled.success = false`. 판정과 민팅이 되돌려져 그 주소의 판이 멈춥니다 (`playerInfo`의 마지막 값 pendingRequest가 0이 아님). 운영자가 한도를 올리고(최소 잔액도 함께 늘어나니 2-1을 다시 계산), 요청 1시간 뒤 멈춘 판을 무효 처리합니다. 무효 처리한 판의 천장·판 수는 그대로이고 오늘 쓴 1판은 돌아오지 않습니다.
    ```bash
    cast send $CLAW "setCallbackGasLimit(uint32)" 1000000 --account <운영자> --rpc-url $SEPOLIA_RPC_URL
    cast call $CLAW "playerInfo(address)(uint16,uint32,uint16,uint16,uint256)" $ME --rpc-url $SEPOLIA_RPC_URL
