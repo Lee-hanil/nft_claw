@@ -236,14 +236,16 @@ contracts/
 
 ### Sepolia 실측값
 
-새 컨트랙트(`0xEBaf…47eA`) 첫 판에서 잽니다. 재는 방법과 기록 표는 [docs/ops.md 2절](docs/ops.md#2-실제-플레이-검증-새-컨트랙트-첫-판).
+새 컨트랙트(`0xEBaf…47eA`)에서 처음 끝까지 처리된 판(2026-12-16, 일반 등급 당첨, 펭귄 #1, [콜백 트랜잭션](https://sepolia.etherscan.io/tx/0x58d8bbea5c193475626884b04f725f071e272948a239f7eae79467fffa2ddfe2))에서 쟀습니다. 재는 방법과 기록 표는 [docs/ops.md 2절](docs/ops.md#2-실제-플레이-검증-새-컨트랙트-첫-판).
 
 | 항목 | 값 |
 | --- | --- |
-| 콜백 함수 가스 (`rawFulfillRandomWords`, 한도 800000과 비교) | 측정 예정 |
-| 콜백 트랜잭션 gasUsed (코디네이터 증명 검증 포함) | 측정 예정 |
-| 1판 LINK 비용 (`RandomWordsFulfilled.payment`) | 측정 예정 |
-| 요청부터 콜백까지 걸린 시간 | 측정 예정 |
+| 콜백 함수 가스 (`rawFulfillRandomWords`, 한도 800000과 비교) | 미확인 (트레이스 필요). 콜백은 성공(`success = true`) |
+| 콜백 트랜잭션 gasUsed (코디네이터 증명 검증 포함) | 596,123 |
+| 1판 LINK 비용 (`RandomWordsFulfilled.payment`) | 0.000203 LINK |
+| 요청부터 콜백까지 걸린 시간 | 60초 (5블록) |
+
+**구독에는 1판 비용보다 훨씬 많은 LINK가 있어야 합니다.** Chainlink는 실제 비용이 아니라 가스 레인 상한(500 gwei)으로 계산한 최소 잔액을 요구합니다. 지금 설정으로 **약 120 LINK**이고, LINK 가격에 따라 바뀌므로 **150 LINK 이상**을 권장합니다. 모자라면 `play()`는 성공해도 콜백이 오지 않아 판이 멈추고, 24시간이 지나면 요청이 만료됩니다. 실제로 2026-12-14 첫 요청은 잔액 20 LINK에서 멈춰 무효 처리했습니다. 계산식과 대응은 [docs/ops.md 2-1](docs/ops.md#2-1-플레이-전-확인-읽기만).
 
 ### VRF로 해결되지 않는 것 (남은 위험)
 
@@ -293,7 +295,7 @@ forge script script/Deploy.s.sol --rpc-url $SEPOLIA_RPC_URL --broadcast \
   --account <cast wallet 이름> --verify                                           # 실제 배포
 ```
 
-배포 전 준비: [vrf.chain.link](https://vrf.chain.link)에서 Sepolia 구독을 만들고 테스트 LINK를 넣습니다.
+배포 전 준비: [vrf.chain.link](https://vrf.chain.link)에서 Sepolia 구독을 만들고 테스트 LINK를 150개 이상 넣습니다 (최소 잔액 약 120 LINK, [Sepolia 실측값](#sepolia-실측값) 참고).
 배포자가 구독 주인이면 스크립트가 컨슈머 등록까지 합니다.
 배포할 때 `IMAGE_BASE_URI=https://<도메인>/api/penguin/`을 주면 스크립트가 `setImageBaseURI`까지 부릅니다.
 (나중에 바꿀 때는 운영자가 `setImageBaseURI`를 직접 호출)
